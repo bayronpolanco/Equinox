@@ -1,5 +1,6 @@
 import React from 'react';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Music } from 'lucide-react';
+import { Atmosfera } from './Atmosfera';
 import {
   EstadisticasLocales,
   EstiloVisual,
@@ -15,6 +16,8 @@ interface TitleScreenProps {
   onCambiarEstilo: (e: EstiloVisual) => void;
   onIniciar: () => void;
   onAbrirReglas: () => void;
+  musicaActiva: boolean;
+  onAlternarMusica: () => void;
 }
 
 const OPCIONES_LIDER: {
@@ -48,19 +51,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onCambiarEstilo,
   onIniciar,
   onAbrirReglas,
+  musicaActiva,
+  onAlternarMusica,
 }) => {
   return (
     <div className="relative min-h-screen flex items-center justify-center p-6 overflow-hidden">
       {/* Fondo dividido Solar (Fuego) / Lunar (Hielo) */}
       <div
-        className="absolute inset-0 bg-cover bg-center"
+        className="absolute inset-0 bg-cover bg-center eq-fondo-vivo"
         style={{
           backgroundImage: `url('/src/assets/images/arena_lunar_ice_1798398334381.jpg')`,
         }}
         aria-hidden="true"
       />
       <div
-        className="absolute inset-0 bg-cover bg-center"
+        className="absolute inset-0 bg-cover bg-center eq-fondo-vivo"
         style={{
           backgroundImage: `url('/src/assets/images/arena_solar_fire_1798398334453.jpg')`,
           clipPath: 'polygon(0 0, 56% 0, 44% 100%, 0 100%)',
@@ -72,14 +77,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         aria-hidden="true"
       />
 
-      <div className="relative z-10 w-full max-w-[920px] rounded-2xl border border-[#e2c680]/30 bg-[#101830]/86 backdrop-blur-md p-6 md:p-10 text-[#f8f5ec]">
+      <Atmosfera tipo="mixta" />
+
+      <div className="eq-marco-titulo relative z-10 w-full max-w-[920px] rounded-2xl border border-[#e2c680]/30 bg-[#101830]/86 backdrop-blur-md p-6 md:p-10 text-[#f8f5ec]">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#e2c680]/20 pb-6">
           <div>
             <p className="text-[12px] tracking-wide text-[#e5b34c] font-medium">
               Juego de cartas astrológico
             </p>
             <h1 className="font-display text-4xl md:text-5xl font-bold tracking-wider mt-1">
-              EQUINOX
+              <span className="eq-titulo-oro">EQUINOX</span>
               <span className="ml-3 align-middle rounded-full bg-[#e5b34c] px-2.5 py-0.5 font-sans text-[12px] tracking-wide text-[#1a1204]">
                 BETA
               </span>
@@ -90,6 +97,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </p>
           </div>
 
+          <button
+            type="button"
+            onClick={onAlternarMusica}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-[#e2c680]/40 text-[13px] font-medium hover:bg-white/10 self-start md:self-auto whitespace-nowrap"
+          >
+            <Music className="w-4 h-4" />
+            {musicaActiva ? 'Música: sí' : 'Música: no'}
+          </button>
           <button
             type="button"
             onClick={onAbrirReglas}
@@ -178,7 +193,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <button
             type="button"
             onClick={onIniciar}
-            className="px-7 py-3 rounded-xl bg-[#e5b34c] hover:bg-[#f0c56a] text-[#1a1204] text-[15px] font-bold transition-colors whitespace-nowrap"
+            className="eq-boton-epico px-7 py-3 rounded-xl bg-[#e5b34c] hover:bg-[#f0c56a] text-[#1a1204] text-[15px] font-bold transition-colors whitespace-nowrap"
           >
             Jugar partida
           </button>

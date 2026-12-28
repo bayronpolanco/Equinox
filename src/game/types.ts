@@ -276,6 +276,7 @@ export interface PreferenciasUsuario {
   liderFavorito: NombreLider;
   estilo: EstiloVisual;
   sonidoActivo: boolean;
+  musicaActiva: boolean;
 }
 
 export interface EstadisticasLocales {

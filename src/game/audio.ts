@@ -5,7 +5,7 @@
 
 let contextoAudio: AudioContext | null = null;
 
-function obtenerContexto(): AudioContext | null {
+export function obtenerContexto(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   if (!contextoAudio) {
     const AudioCtx =
@@ -18,6 +18,37 @@ function obtenerContexto(): AudioContext | null {
     contextoAudio.resume().catch(() => {});
   }
   return contextoAudio;
+}
+
+let salidaMaestra: GainNode | null = null;
+
+/** Salida común: compresor y una reverberación de sala grande para dar cuerpo. */
+export function obtenerSalida(): AudioNode | null {
+  const ctx = obtenerContexto();
+  if (!ctx) return null;
+  if (!salidaMaestra) {
+    salidaMaestra = ctx.createGain();
+    const compresor = ctx.createDynamicsCompressor();
+    compresor.connect(ctx.destination);
+    salidaMaestra.connect(compresor);
+
+    const reverb = ctx.createConvolver();
+    const largo = Math.floor(ctx.sampleRate * 2.2);
+    const impulso = ctx.createBuffer(2, largo, ctx.sampleRate);
+    for (let canal = 0; canal < 2; canal++) {
+      const datos = impulso.getChannelData(canal);
+      for (let i = 0; i < largo; i++) {
+        datos[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / largo, 3);
+      }
+    }
+    reverb.buffer = impulso;
+    const mezcla = ctx.createGain();
+    mezcla.gain.value = 0.22;
+    salidaMaestra.connect(reverb);
+    reverb.connect(mezcla);
+    mezcla.connect(compresor);
+  }
+  return salidaMaestra;
 }
 
 /** Pulso con envolvente suave (arpa/laúd/campana cósmica). */
@@ -57,7 +88,7 @@ function tono(
     osc.connect(gain);
   }
 
-  gain.connect(ctx.destination);
+  gain.connect(obtenerSalida() ?? ctx.destination);
   osc.start(inicio);
   osc.stop(inicio + duracion + 0.04);
 }
@@ -97,7 +128,7 @@ function ruido(
 
   src.connect(filtro);
   filtro.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(obtenerSalida() ?? ctx.destination);
   src.start(inicio);
   src.stop(inicio + duracion + 0.02);
 }
@@ -135,14 +166,17 @@ export function reproducirSonido(sonido: SonidoJuego, habilitado: boolean): void
 
       case 'ataque':
         // Tambor grave + choque metálico de acero y energía estelar
-        tono(115, 0.22, 'triangle', 0.075, 0, 48);
+        ruido(0.22, 900, 0.7, 0.07, 0, 'bandpass');
+        tono(70, 0.45, 'sine', 0.18, 0.05, 32);
+        tono(115, 0.22, 'triangle', 0.1, 0.04, 48);
         ruido(0.14, 2400, 3.2, 0.045, 0.01, 'bandpass');
         tono(740, 0.18, 'sawtooth', 0.022, 0.015, 390, 2100);
         tono(1480, 0.2, 'sine', 0.015, 0.03, 980);
         break;
 
       case 'dano':
-        tono(130, 0.18, 'triangle', 0.06, 0, 56);
+        tono(90, 0.35, 'sine', 0.16, 0, 34);
+        tono(130, 0.18, 'triangle', 0.08, 0, 56);
         ruido(0.1, 680, 1.5, 0.032);
         break;
 

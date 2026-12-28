@@ -9,3 +9,4 @@ export * from './engine/actions';
 export * from './engine/phases';
 export * from './engine/ai';
 export * from './audio';
+export * from './musica';

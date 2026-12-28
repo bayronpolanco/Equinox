@@ -3,6 +3,7 @@ import {
   Sun,
   Moon,
   Volume2,
+  Music,
   VolumeX,
   BookOpen,
   RotateCcw,
@@ -60,6 +61,9 @@ import {
   puedeUsarAriete,
   puedeUsarHada,
   reproducirSonido,
+  cambiarAmbiente,
+  iniciarMusica,
+  detenerMusica,
   resolverEquinoccio,
   resolverPptBatallaCielo,
   sacrificarUnidad,
@@ -81,6 +85,7 @@ import {
 import { PlayerInfoBar } from './components/PlayerInfoBar';
 import { UnifiedArena, InspeccionCampo } from './components/UnifiedArena';
 import { ActionTray, PestanaBandeja } from './components/ActionTray';
+import { Atmosfera } from './components/Atmosfera';
 import { TitleScreen } from './components/TitleScreen';
 import { RulesModal } from './components/RulesModal';
 import { GameModals } from './components/GameModals';
@@ -97,6 +102,7 @@ const PREFS_DEFECTO: PreferenciasUsuario = {
   liderFavorito: 'Kopos',
   estilo: 'astrologico',
   sonidoActivo: true,
+  musicaActiva: true,
 };
 
 const STATS_DEFECTO: EstadisticasLocales = {
@@ -455,6 +461,51 @@ export default function App() {
     });
   };
 
+  // Música: cambia según la pantalla y la fase. El navegador exige un toque antes de sonar.
+  const ambiente = !estado
+    ? 'titulo'
+    : estado.subfase === 'EQUINOCCIO' || estado.subfase === 'BATALLA_CIELO'
+      ? 'batalla'
+      : esDia(estado)
+        ? 'dia'
+        : 'noche';
+
+  useEffect(() => {
+    cambiarAmbiente(ambiente);
+  }, [ambiente]);
+
+  useEffect(() => {
+    if (!prefs.musicaActiva) return;
+    const arrancar = () => iniciarMusica();
+    window.addEventListener('pointerdown', arrancar);
+    window.addEventListener('keydown', arrancar);
+    if (navigator.userActivation?.hasBeenActive) iniciarMusica();
+    return () => {
+      window.removeEventListener('pointerdown', arrancar);
+      window.removeEventListener('keydown', arrancar);
+      detenerMusica();
+    };
+  }, [prefs.musicaActiva]);
+
+  // Sacude la pantalla cuando alguien recibe un golpe.
+  const [temblor, setTemblor] = useState(false);
+  const firmaDanio = estado
+    ? estado.jugadores.map((j) => j.soldados.length + j.defensas.reduce((t, d) => t + d.pv, 0))
+    : null;
+  const danioPrevioRef = useRef<number[] | null>(null);
+  const claveDanio = firmaDanio?.join(',') ?? '';
+  useEffect(() => {
+    const previo = danioPrevioRef.current;
+    danioPrevioRef.current = firmaDanio;
+    if (previo && firmaDanio && firmaDanio.some((v, i) => v < previo[i])) {
+      setTemblor(true);
+      const id = window.setTimeout(() => setTemblor(false), 450);
+      return () => window.clearTimeout(id);
+    }
+  }, [claveDanio]);
+
+  const alternarMusica = () => setPrefs((p) => ({ ...p, musicaActiva: !p.musicaActiva }));
+
   // Pantalla de inicio
   if (!estado) {
     return (
@@ -467,6 +518,8 @@ export default function App() {
           onCambiarEstilo={(estilo: EstiloVisual) => setPrefs((p) => ({ ...p, estilo }))}
           onIniciar={() => iniciarNuevaPartida()}
           onAbrirReglas={() => setReglasAbiertas(true)}
+          musicaActiva={prefs.musicaActiva}
+          onAlternarMusica={alternarMusica}
         />
         <RulesModal abierto={reglasAbiertas} onCerrar={() => setReglasAbiertas(false)} />
       </>
@@ -746,6 +799,9 @@ export default function App() {
         </>
       )}
 
+      <div className="eq-vineta" aria-hidden="true" />
+      <Atmosfera tipo={diaActual ? 'brasas' : 'nieve'} />
+
       {/* Barra superior compacta */}
       <header className="relative z-10 flex items-center justify-between gap-4 px-4 md:px-6 py-2.5 border-b border-[var(--eq-border)] bg-[var(--eq-surface)] backdrop-blur-md">
         <div className="flex items-center gap-3 min-w-0">
@@ -772,6 +828,15 @@ export default function App() {
           >
             <BookOpen className="w-4 h-4" />
             <span className="hidden sm:inline">Reglas</span>
+          </button>
+          <button
+            type="button"
+            onClick={alternarMusica}
+            className={`p-2 rounded-lg hover:bg-white/10 shrink-0 ${prefs.musicaActiva ? '' : 'opacity-40'}`}
+            aria-label={prefs.musicaActiva ? 'Quitar música' : 'Poner música'}
+            title={prefs.musicaActiva ? 'Quitar música' : 'Poner música'}
+          >
+            <Music className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -807,7 +872,7 @@ export default function App() {
       </header>
 
       {/* Mesa unificada estilo TFT: info rival arriba, arena a ancho completo con botones Atq/Def dentro del pueblo, info propia y espacio inferior para el botón fijo del pulgar derecho */}
-      <main className="relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-2.5 md:px-5 pt-2 pb-20 flex flex-col gap-2 min-h-0">
+      <main className={`${temblor ? 'eq-temblor ' : ''}relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-2.5 md:px-5 pt-2 pb-20 flex flex-col gap-2 min-h-0`}>
         {/* Barra superior (extremo rival) */}
         <PlayerInfoBar
           estado={estado}
