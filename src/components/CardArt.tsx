@@ -109,6 +109,34 @@ const PALETAS: Record<IdCarta, PaletaCarta> = {
     ring: '#7ce3ff',
     star: '#ffe6b8',
   },
+  intercambio: {
+    bg1: '#234a6e',
+    bg2: '#0c1830',
+    glow: '#7de8ff',
+    ring: '#c4f5ff',
+    star: '#eefcff',
+  },
+  despojo: {
+    bg1: '#4a1b3d',
+    bg2: '#14081a',
+    glow: '#f472b6',
+    ring: '#c084fc',
+    star: '#fde4f5',
+  },
+  sopor: {
+    bg1: '#2b2466',
+    bg2: '#0d0c28',
+    glow: '#a5b4fc',
+    ring: '#c4b5fd',
+    star: '#eef2ff',
+  },
+  trascender_carta: {
+    bg1: '#5c4112',
+    bg2: '#1c1205',
+    glow: '#ffe07d',
+    ring: '#fff2b8',
+    star: '#fffbe6',
+  },
   helia: {
     bg1: '#994316',
     bg2: '#2e1005',
@@ -352,6 +380,63 @@ function renderFigura(id: IdCarta, uid: string, naturalezaLider?: Naturaleza): R
           <circle cx="38.5" cy="33" r="2.2" fill="#1c1124" />
           <circle cx="46.5" cy="33" r="2.2" fill="#1c1124" />
           <path d="M40 39h5" stroke="#fff0b8" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      );
+    case 'intercambio':
+      return (
+        <g>
+          {/* Dos cartas astrales cruzándose en órbita */}
+          <rect x="12" y="16" width="20" height="28" rx="3" transform="rotate(-12 22 30)" fill="#1d3557" stroke="#7de8ff" strokeWidth="1.8" />
+          <circle cx="20" cy="29" r="4" fill="#ffd97a" />
+          <rect x="32" y="18" width="20" height="28" rx="3" transform="rotate(12 42 32)" fill="#2b2d6e" stroke="#ffe599" strokeWidth="1.8" />
+          <path d="M42 26l2.5 5 5 2.5-5 2.5-2.5 5-2.5-5-5-2.5 5-2.5z" fill="#7de8ff" />
+          {/* Flechas circulares de trueque */}
+          <path d="M18 14C28 4 42 6 48 15" fill="none" stroke="#c4f5ff" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M49 10l-1 6-6-1" fill="none" stroke="#c4f5ff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M46 50C36 60 22 58 16 49" fill="none" stroke="#ffe599" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M15 54l1-6 6 1" fill="none" stroke="#ffe599" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      );
+    case 'despojo':
+      return (
+        <g>
+          {/* Eclipse mental con grietas violetas */}
+          <circle cx="32" cy="30" r="16" fill="#0d0514" stroke="#f472b6" strokeWidth="2" />
+          <path d="M22 14a16 16 0 1 1 24 26A14 14 0 0 0 22 14z" fill="#c084fc" opacity="0.65" />
+          {/* Carta fracturándose y cayendo */}
+          <path d="M23 18l9 2-3 14-10-4z" fill="#fde4f5" stroke="#be185d" strokeWidth="1.3" />
+          <path d="M35 24l11 3-3 17-10-3z" fill="#f9a8d4" stroke="#9d174d" strokeWidth="1.3" />
+          <path d="M32 10l-2 16 6 4-4 22" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M11 45l6-5M49 48l-5-7M14 22l-5-3" stroke="#f472b6" strokeWidth="1.8" strokeLinecap="round" />
+        </g>
+      );
+    case 'sopor':
+      return (
+        <g>
+          {/* Creciente de sueño con niebla índigo */}
+          <path d="M39 11a18 18 0 1 0 12 29A14.5 14.5 0 0 1 39 11z" fill="#c4b5fd" stroke="#eef2ff" strokeWidth="1.4" />
+          {/* Nube estelar */}
+          <ellipse cx="30" cy="48" rx="18" ry="7" fill="#4338ca" opacity="0.6" />
+          <ellipse cx="34" cy="45" rx="14" ry="5" fill="#818cf8" opacity="0.5" />
+          {/* Zzz ascendentes */}
+          <text x="34" y="29" fill="#fef08a" fontSize="14" fontWeight="900" fontFamily="serif">Z</text>
+          <text x="44" y="20" fill="#e0e7ff" fontSize="11" fontWeight="900" fontFamily="serif">z</text>
+          <text x="51" y="13" fill="#c7d2fe" fontSize="8" fontWeight="900" fontFamily="serif">z</text>
+          <circle cx="15" cy="18" r="1.8" fill="#fef08a" />
+          <circle cx="22" cy="11" r="1.3" fill="#eef2ff" />
+        </g>
+      );
+    case 'trascender_carta':
+      return (
+        <g>
+          {/* Halo doble de ascensión */}
+          <circle cx="32" cy="30" r="22" fill="none" stroke="#ffe07d" strokeWidth="1.5" strokeDasharray="3 2" />
+          <circle cx="32" cy="30" r="15" fill="#fff2b8" fillOpacity="0.22" stroke="#fff7d6" strokeWidth="1.6" />
+          {/* Alas de luz */}
+          <path d="M32 34C14 26 8 18 12 12c6 6 12 10 20 14M32 34c18-8 24-16 20-22-6 6-12 10-20 14" fill="#ffe07d" stroke="#fffbeb" strokeWidth="1.2" />
+          {/* Sello/Estrella de ocho puntas central */}
+          <path d="M32 6l4 15 15 4-15 4-4 15-4-15-15-4 15-4z" fill="#fff9db" stroke="#d97706" strokeWidth="1.3" />
+          <path d="M24 52l8-9 8 9" fill="none" stroke="#fde68a" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
         </g>
       );
     case 'helia':

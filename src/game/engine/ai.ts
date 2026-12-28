@@ -7,28 +7,35 @@ import {
   joyasRecuperables,
   objetivosDeHabilidadJoya,
   objetivosRequeridosHada,
+  objetivosRivalesHada,
   obtenerOrinDisponible,
   obtenerResucitadoraDisponible,
   puedeInvocar,
   puedeUsarAriete,
   puedeUsarEdificio,
+  puedeUsarEspecial,
   puedeUsarHada,
-  soldadosAptosParaHada,
   soldadosEnDescarte,
   usarAriete,
+  usarDespojo,
   usarEdificioPueblo,
   usarHabilidadPrestada,
   usarHabilidadResucitadora,
   usarHada,
   usarJoyaActiva,
   usarMartilloOrin,
+  usarSopor,
+  usarTrascenderCarta,
   usarTributoEnUnidad,
 } from './actions';
 import {
   ataqueEfectivoDe,
   calcularDanioAUnidad,
+  cruzarPuenteUnidad,
   ejecutarAtaque,
   puedeAtacar,
+  puedeAtacarObjetivoPorCarril,
+  sinDefensaEnCarril,
 } from './combat';
 import { ataqueLiderActual, golpearEnCielo, pasarRonda, usarCartaEnBatallaCielo } from './phases';
 import { cartasSobrantes, claveJoyaDe, sinDefensasOperativas } from './state';
@@ -81,7 +88,9 @@ function intentarAtacarIA(
   for (const soldado of ia.soldados) {
     if (!puedeAtacar(estado, ia, soldado)) continue;
 
-    const ordenHumanos = [...humano.soldados].sort((a, b) => a.pv - b.pv);
+    const ordenHumanos = [...humano.soldados]
+      .filter((s) => puedeAtacarObjetivoPorCarril(soldado, humano, s.uid))
+      .sort((a, b) => a.pv - b.pv);
     const tieneAumento =
       ia.mano.includes('aumento') && ia.bonosUsadosRonda < REGLAS.maxBonosTierraPorRonda;
 
@@ -91,10 +100,16 @@ function intentarAtacarIA(
     const mata = ordenHumanos
       .filter((o) => calcularDanioAUnidad(estado, ia, soldado, o, humano) >= o.pv)
       .pop();
-    const defensa = humano.defensas.find((d) => d.pv > 0 && haceDanio(d));
+    const defensa = humano.defensas.find(
+      (d) =>
+        d.pv > 0 &&
+        puedeAtacarObjetivoPorCarril(soldado, humano, d.uid) &&
+        haceDanio(d)
+    );
+    const puedeCastillo = puedeAtacarObjetivoPorCarril(soldado, humano, null);
 
     let uidObjetivo: string | null | undefined;
-    if (sinDefensasOperativas(humano)) {
+    if (puedeCastillo && (sinDefensasOperativas(humano) || sinDefensaEnCarril(humano, soldado.carril))) {
       uidObjetivo =
         ataqueEfectivoDe(estado, ia, soldado) >= humano.pv ? null : mata ? mata.uid : null;
     } else if (soldado.id === 'orin' && defensa) {
@@ -107,7 +122,13 @@ function intentarAtacarIA(
       uidObjetivo = ordenHumanos.find(haceDanio)?.uid;
     }
 
-    if (uidObjetivo === undefined) continue;
+    if (uidObjetivo === undefined) {
+      // Si un melee no tiene rival en su carril, intenta cruzar el puente para alcanzar carriles adyacentes
+      if (!soldado.avanzado && ia.horas >= REGLAS.costeCruzarPuente && humano.soldados.length > 0) {
+        if (cruzarPuenteUnidad(estado, ia, soldado.uid)) return true;
+      }
+      continue;
+    }
 
     // Decide si gastar una carta gratuita de Aumento para rematar o evitar daño 0.
     const idxAumento = ia.mano.indexOf('aumento');
@@ -174,16 +195,17 @@ function elegirAccionIA(estado: EstadoPartida, ia: EstadoJugador, humano: Estado
   // 2. Asegura presencia mínima de 2 soldados.
   if (ia.soldados.length < 2 && invocarMejorDeTipo(estado, ia, 'soldado')) return true;
 
-  // 3. Usa hada si tiene horas de sobra para aprovecharla después.
+  // 3. Invoca hada al campo y reparte 2 de daño entre hasta 2 rivales.
   const idxHada = ia.mano.findIndex((id) => CARTAS[id].tipo === 'hada');
-  if (idxHada >= 0 && ia.horas > CARTAS[ia.mano[idxHada]].coste) {
+  if (idxHada >= 0 && ia.horas >= CARTAS[ia.mano[idxHada]].coste) {
     const idHada = ia.mano[idxHada];
     if (puedeUsarHada(estado, ia, idHada)) {
-      const ordenados = soldadosAptosParaHada(ia, idHada)
-        .sort((a, b) => (CARTAS[b.id].ataque ?? 0) - (CARTAS[a.id].ataque ?? 0))
-        .slice(0, objetivosRequeridosHada(ia, idHada))
-        .map((s) => s.uid);
-      if (usarHada(estado, ia, idxHada, ordenados)) return true;
+      const req = objetivosRequeridosHada(humano, idHada);
+      const objetivos = objetivosRivalesHada(humano)
+        .sort((a, b) => a.pv - b.pv)
+        .slice(0, req)
+        .map((u) => u.uid);
+      if (usarHada(estado, ia, idxHada, objetivos)) return true;
     }
   }
 
@@ -207,6 +229,35 @@ function elegirAccionIA(estado: EstadoPartida, ia: EstadoJugador, humano: Estado
   const idxAriete = ia.mano.indexOf('ariete');
   if (idxAriete >= 0 && puedeUsarAriete(estado, ia) && usarAriete(estado, ia, idxAriete)) {
     return true;
+  }
+
+  // 7b. Nuevas cartas especiales: Eclipse Mental, Canto de Sopor, Sello de Trascender.
+  const idxDespojo = ia.mano.indexOf('despojo');
+  if (
+    idxDespojo >= 0 &&
+    humano.mano.length >= 2 &&
+    puedeUsarEspecial(estado, ia, 'despojo') &&
+    usarDespojo(estado, ia, idxDespojo)
+  ) {
+    return true;
+  }
+
+  const idxSopor = ia.mano.indexOf('sopor');
+  if (idxSopor >= 0 && puedeUsarEspecial(estado, ia, 'sopor')) {
+    const amenaza = [...humano.soldados]
+      .filter((s) => s.turnosDormido === 0)
+      .sort((a, b) => (CARTAS[b.id].ataque ?? 0) - (CARTAS[a.id].ataque ?? 0))[0];
+    if (amenaza && usarSopor(estado, ia, idxSopor, amenaza.uid)) return true;
+  }
+
+  if (esUltimaRondaDeFase) {
+    const idxTras = ia.mano.indexOf('trascender_carta');
+    if (idxTras >= 0 && puedeUsarEspecial(estado, ia, 'trascender_carta')) {
+      const mejor = [...ia.soldados]
+        .filter((s) => !s.trasciende)
+        .sort((a, b) => (CARTAS[b.id].ataque ?? 0) - (CARTAS[a.id].ataque ?? 0))[0];
+      if (mejor && usarTrascenderCarta(estado, ia, idxTras, mejor.uid)) return true;
+    }
   }
 
   // 8. Usa Resucitadora si hay soldados en descarte y espacio.

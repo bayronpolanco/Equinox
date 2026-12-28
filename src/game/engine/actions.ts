@@ -3,6 +3,7 @@ import { CARTAS, NATURALEZA_LIDER, nombreCarta } from '../data/cards';
 import { TALISMANES } from '../data/talismans';
 import {
   AccionPueblo,
+  Carril,
   ClaveJoya,
   EstadoJugador,
   EstadoPartida,
@@ -11,8 +12,9 @@ import {
   NombreTalisman,
   UnidadEnMesa,
 } from '../types';
-import { herirUnidad, limpiarCoberturasHacia } from './combat';
+import { cubrirUnidadAliada, herirUnidad, limpiarCoberturasHacia } from './combat';
 import {
+  agregarBonoSiCabe,
   cartasSobrantes,
   claveJoyaDe,
   crearUnidad,
@@ -64,12 +66,12 @@ export function elegirTalisman(
     }
   }
 
-  // Entrega tributo de la joya (si no está rota) y del talismán
+  // Entrega tributo de la joya (si no está rota) y del talismán (tope de bonificaciones en mano)
   const clave = claveJoyaDe(estado, nombre);
   if (!jugador.joyasRotas[clave]) {
-    jugador.mano.push(tipoJoyaActual(estado) === 'solar' ? 'aumento' : 'proteccion');
+    agregarBonoSiCabe(jugador, tipoJoyaActual(estado) === 'solar' ? 'aumento' : 'proteccion');
   }
-  jugador.mano.push(TALISMANES[nombre].tributoPorTurno);
+  agregarBonoSiCabe(jugador, TALISMANES[nombre].tributoPorTurno);
 
   registrar(estado, `${jugador.nombre} activa el talismán ${nombre}.`);
   return true;
@@ -88,11 +90,56 @@ export function puedeInvocar(
   return false;
 }
 
-/** Invoca un soldado o defensa desde la mano. */
+/** Aplica bonos de Aumento/Protección seleccionados antes de desplegar una unidad o defensa. */
+function aplicarBonosPreDespliegue(
+  estado: EstadoPartida,
+  jugador: EstadoJugador,
+  unidad: UnidadEnMesa,
+  esSoldado: boolean,
+  bonos?: { atq?: number; def?: number }
+): void {
+  if (!bonos) return;
+  let disp = Math.max(0, REGLAS.maxBonosTierraPorRonda - jugador.bonosUsadosRonda);
+  if (esSoldado && (bonos.atq ?? 0) > 0) {
+    let porAplicar = Math.min(disp, bonos.atq ?? 0);
+    while (porAplicar > 0) {
+      const idx = jugador.mano.indexOf('aumento');
+      if (idx < 0) break;
+      jugador.mano.splice(idx, 1);
+      unidad.bonusAtaque += REGLAS.valorAumento;
+      jugador.bonosUsadosRonda += 1;
+      disp -= 1;
+      porAplicar -= 1;
+    }
+    if (unidad.bonusAtaque > 0) {
+      emitirCambio(estado, unidad, `+${unidad.bonusAtaque} ATQ`, 'atq');
+    }
+  }
+  if ((bonos.def ?? 0) > 0) {
+    let porAplicar = Math.min(disp, bonos.def ?? 0);
+    while (porAplicar > 0) {
+      const idx = jugador.mano.indexOf('proteccion');
+      if (idx < 0) break;
+      jugador.mano.splice(idx, 1);
+      unidad.escudo += REGLAS.valorProteccion;
+      jugador.bonosUsadosRonda += 1;
+      disp -= 1;
+      porAplicar -= 1;
+    }
+    if (unidad.escudo > 0) {
+      emitirCambio(estado, unidad, `+${unidad.escudo} Esc`, 'escudo');
+    }
+  }
+}
+
+/** Invoca un soldado o defensa desde la mano, opcionalmente en un carril, cubierto por un Guardián y con bonos previos. */
 export function invocarCarta(
   estado: EstadoPartida,
   jugador: EstadoJugador,
-  indiceMano: number
+  indiceMano: number,
+  carril?: Carril,
+  uidGuardianCobertor?: string,
+  bonos?: { atq?: number; def?: number }
 ): boolean {
   const id = jugador.mano[indiceMano];
   if (!id || !puedeInvocar(estado, jugador, id)) return false;
@@ -101,16 +148,21 @@ export function invocarCarta(
   jugador.mano.splice(indiceMano, 1);
   jugador.horas -= def.coste;
 
-  const unidad = crearUnidad(estado, jugador, id);
+  const unidad = crearUnidad(estado, jugador, id, { carril });
   if (def.tipo === 'soldado') {
     jugador.soldados.push(unidad);
+    aplicarBonosPreDespliegue(estado, jugador, unidad, true, bonos);
+    if (uidGuardianCobertor) {
+      cubrirUnidadAliada(estado, jugador, uidGuardianCobertor, unidad.uid);
+    }
   } else {
     jugador.defensas.push(unidad);
+    aplicarBonosPreDespliegue(estado, jugador, unidad, false, bonos);
   }
 
   registrar(
     estado,
-    `${jugador.nombre} invoca ${nombreCarta(id, NATURALEZA_LIDER[jugador.lider])}.`
+    `${jugador.nombre} invoca ${unidad.nombrePropio ?? nombreCarta(id, NATURALEZA_LIDER[jugador.lider])} en carril ${unidad.carril === 0 ? 'Izquierda' : unidad.carril === 1 ? 'Centro' : 'Derecha'}.`
   );
   return true;
 }
@@ -204,13 +256,17 @@ export function usarTributoEnUnidad(
   return false;
 }
 
-/** Devuelve los soldados aliados aptos para recibir una hada. */
-export function soldadosAptosParaHada(jugador: EstadoJugador, idHada: IdCarta): UnidadEnMesa[] {
-  const hada = CARTAS[idHada];
-  return jugador.soldados.filter((s) => hada.raza !== 'Día' || !s.atacoEstaRonda);
+/** Devuelve las unidades rivales válidas como objetivo del ataque de entrada de un hada (soldados + defensas operativas). */
+export function objetivosRivalesHada(rival: EstadoJugador): UnidadEnMesa[] {
+  return [...rival.soldados, ...rival.defensas.filter((d) => d.pv > 0)];
 }
 
-/** Indica si un jugador puede jugar un hada de su mano. */
+/** Compatibilidad: devuelve los objetivos rivales aptos para recibir el daño del hada. */
+export function soldadosAptosParaHada(jugador: EstadoJugador, _idHada: IdCarta): UnidadEnMesa[] {
+  return jugador.soldados;
+}
+
+/** Indica si un jugador puede invocar un hada al campo. */
 export function puedeUsarHada(
   estado: EstadoPartida,
   jugador: EstadoJugador,
@@ -221,56 +277,117 @@ export function puedeUsarHada(
     estado.subfase === 'JUGANDO' &&
     def.tipo === 'hada' &&
     jugador.horas >= def.coste &&
-    soldadosAptosParaHada(jugador, idHada).length > 0
+    jugador.soldados.length < REGLAS.maxSoldados
   );
 }
 
-/** Cantidad exacta de objetivos requeridos para un hada. */
-export function objetivosRequeridosHada(jugador: EstadoJugador, idHada: IdCarta): number {
-  const def = CARTAS[idHada];
-  const aptos = soldadosAptosParaHada(jugador, idHada);
-  return Math.min(def.objetivosHada ?? 1, aptos.length);
+/** Cantidad exacta de objetivos rivales requeridos para el daño repartido del hada (hasta 2). */
+export function objetivosRequeridosHada(rival: EstadoJugador, _idHada: IdCarta): number {
+  return Math.min(2, objetivosRivalesHada(rival).length);
 }
 
-/** Juega un hada bendiciendo a 1 o 2 soldados aliados. */
+/**
+ * Invoca un hada al campo (fila de soldados) y reparte 2 de daño entre hasta 2 rivales
+ * (1 + 1 si elige dos; 2 si elige uno; 2 al castillo si no hay objetivos ni defensas operativas).
+ */
 export function usarHada(
   estado: EstadoPartida,
   jugador: EstadoJugador,
   indiceMano: number,
-  uidsObjetivos: string[]
+  uidsObjetivos: string[],
+  carril?: Carril,
+  uidGuardianCobertor?: string,
+  bonos?: { atq?: number; def?: number }
 ): boolean {
   const id = jugador.mano[indiceMano];
   if (!id || !puedeUsarHada(estado, jugador, id)) return false;
 
   const def = CARTAS[id];
-  const aptos = soldadosAptosParaHada(jugador, id);
-  const requeridos = objetivosRequeridosHada(jugador, id);
-  const unicos = new Set(uidsObjetivos);
-  if (uidsObjetivos.length !== requeridos || unicos.size !== requeridos) return false;
+  const rival = rivalDe(estado, jugador);
+  const aptos = objetivosRivalesHada(rival);
+  const unicos = [...new Set(uidsObjetivos)].filter((uid) => aptos.some((a) => a.uid === uid));
 
-  const elegidos = uidsObjetivos.map((uid) => aptos.find((s) => s.uid === uid));
-  if (elegidos.some((e) => !e)) return false;
+  // Descuenta horas, saca de mano y coloca el hada EN EL CAMPO como unidad
+  jugador.horas -= def.coste;
+  jugador.mano.splice(indiceMano, 1);
+  const hadaEnCampo = crearUnidad(estado, jugador, id, { carril });
+  jugador.soldados.push(hadaEnCampo);
+  aplicarBonosPreDespliegue(estado, jugador, hadaEnCampo, true, bonos);
+  if (uidGuardianCobertor) {
+    cubrirUnidadAliada(estado, jugador, uidGuardianCobertor, hadaEnCampo.uid);
+  }
+  const nombreHada = hadaEnCampo.nombrePropio ?? def.nombre;
 
-  for (const s of elegidos as UnidadEnMesa[]) {
-    const val = def.valorBendicion ?? 1;
-    s.animacion = 'buff';
-    if (def.raza === 'Día') {
-      s.bonusAtaque += val;
-      emitirCambio(estado, s, `+${val} ATQ`, 'atq');
+  if (unicos.length === 0) {
+    if (rival.defensas.every((d) => d.pv <= 0)) {
+      const dmg = REGLAS.danioHadaCampo;
+      rival.pv = Math.max(0, rival.pv - dmg);
+      registrar(
+        estado,
+        `${jugador.nombre} invoca a ${nombreHada} al campo e inflige ${dmg} de daño al castillo rival.`
+      );
+      if (rival.pv <= 0) {
+        estado.subfase = 'FIN';
+        estado.ganador = jugador.indice;
+        registrar(estado, `${jugador.nombre} destruye el castillo rival.`);
+      }
     } else {
-      s.escudo += val;
-      emitirCambio(estado, s, `+${val} Esc`, 'escudo');
+      registrar(estado, `${jugador.nombre} invoca a ${nombreHada} al campo.`);
     }
+    emitirVisual(estado, {
+      tipo: 'interaccion',
+      titulo: `${nombreHada} al campo`,
+      etiquetaValor: 'Hada',
+      cartaOrigen: id,
+      esPositivo: true,
+      esRival: jugador.indice === 1,
+    });
+    return true;
   }
 
-  jugador.horas -= def.coste;
-  jugador.descarte.push(jugador.mano.splice(indiceMano, 1)[0]);
+  const elegidos = unicos.slice(0, 2);
+  const danioPorObjetivo = elegidos.length === 2 ? REGLAS.danioHadaDividido : REGLAS.danioHadaCampo;
+  const nombresGolpeados: string[] = [];
+
+  for (const uidObj of elegidos) {
+    const objetivo =
+      rival.soldados.find((s) => s.uid === uidObj) ??
+      rival.defensas.find((d) => d.uid === uidObj && d.pv > 0);
+    if (!objetivo) continue;
+    const natRival = NATURALEZA_LIDER[rival.lider];
+    nombresGolpeados.push(objetivo.nombrePropio ?? nombreCarta(objetivo.id, natRival));
+    herirUnidad(estado, rival, objetivo, danioPorObjetivo);
+  }
+
+  if (elegidos.length > 0) {
+    estado.contadorUid += 1;
+    estado.ataqueDirecto = {
+      uid: estado.contadorUid,
+      atacanteId: id,
+      atacanteUid: hadaEnCampo.uid,
+      defensorIndice: rival.indice,
+      objetivoUid: elegidos[0],
+      objetivoSecundarioUid: elegidos[1] ?? undefined,
+      esRival: jugador.indice === 1,
+      danio: danioPorObjetivo,
+      danioSecundario: elegidos[1] ? danioPorObjetivo : undefined,
+      esMuerte: false,
+      esProyectil: true,
+    };
+  }
+
   registrar(
     estado,
-    `${jugador.nombre} usa ${def.nombre} sobre ${(elegidos as UnidadEnMesa[])
-      .map((s) => nombreCarta(s.id, NATURALEZA_LIDER[jugador.lider]))
-      .join(' y ')}.`
+    `${jugador.nombre} invoca a ${nombreHada} al campo: inflige ${danioPorObjetivo} de daño a ${nombresGolpeados.join(' y ')}.`
   );
+  emitirVisual(estado, {
+    tipo: 'interaccion',
+    titulo: `${nombreHada} ataca`,
+    etiquetaValor: elegidos.length === 2 ? '1 + 1' : '-2 PV',
+    cartaOrigen: id,
+    esPositivo: false,
+    esRival: jugador.indice === 1,
+  });
   return true;
 }
 
@@ -345,6 +462,210 @@ export function usarAriete(
       esRival: jugador.indice === 1,
     });
   }
+  return true;
+}
+
+/** Indica si se puede jugar cualquiera de las cartas especiales nuevas. */
+export function puedeUsarEspecial(
+  estado: EstadoPartida,
+  jugador: EstadoJugador,
+  id: IdCarta
+): boolean {
+  if (estado.subfase !== 'JUGANDO') return false;
+  const def = CARTAS[id];
+  if (def.coste > jugador.horas) return false;
+  const rival = rivalDe(estado, jugador);
+  switch (id) {
+    case 'ariete':
+      return rival.defensas.length > 0;
+    case 'intercambio':
+      return jugador.mazo.length > 0 && jugador.mano.length >= 2;
+    case 'despojo':
+      return rival.mano.length > 0;
+    case 'sopor':
+      return rival.soldados.some((s) => s.turnosDormido === 0);
+    case 'trascender_carta':
+      return jugador.soldados.some((s) => !s.trasciende);
+    default:
+      return false;
+  }
+}
+
+/** Trueque Astral (1h): devuelve otra carta de la mano al mazo y roba la elegida del mazo. */
+export function usarIntercambio(
+  estado: EstadoPartida,
+  jugador: EstadoJugador,
+  indiceManoEspecial: number,
+  indiceManoDevolver: number,
+  idDesdeMazo: IdCarta
+): boolean {
+  if (
+    jugador.mano[indiceManoEspecial] !== 'intercambio' ||
+    indiceManoDevolver === indiceManoEspecial ||
+    !puedeUsarEspecial(estado, jugador, 'intercambio')
+  ) {
+    return false;
+  }
+  const idDevolver = jugador.mano[indiceManoDevolver];
+  const idxMazo = jugador.mazo.indexOf(idDesdeMazo);
+  if (!idDevolver || idxMazo < 0) return false;
+
+  jugador.horas -= CARTAS.intercambio.coste;
+  // Quitar primero el índice más alto para no desplazar el otro
+  const alto = Math.max(indiceManoEspecial, indiceManoDevolver);
+  const bajo = Math.min(indiceManoEspecial, indiceManoDevolver);
+  jugador.mano.splice(alto, 1);
+  jugador.mano.splice(bajo, 1);
+  jugador.descarte.push('intercambio');
+
+  jugador.mazo.splice(idxMazo, 1);
+  jugador.mazo.push(idDevolver);
+  // Mezcla simple del mazo (Fisher-Yates)
+  for (let i = jugador.mazo.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [jugador.mazo[i], jugador.mazo[j]] = [jugador.mazo[j], jugador.mazo[i]];
+  }
+  jugador.mano.push(idDesdeMazo);
+
+  const nat = NATURALEZA_LIDER[jugador.lider];
+  registrar(
+    estado,
+    `${jugador.nombre}: Trueque Astral cambia ${nombreCarta(idDevolver, nat)} por ${nombreCarta(idDesdeMazo, nat)}.`
+  );
+  emitirVisual(estado, {
+    tipo: 'interaccion',
+    titulo: 'Trueque Astral',
+    etiquetaValor: '⇄ Mazo',
+    cartaOrigen: 'intercambio',
+    cartaDestino: idDesdeMazo,
+    esPositivo: true,
+    esRival: jugador.indice === 1,
+  });
+  return true;
+}
+
+/** Eclipse Mental (2h): descarta la carta con mayor ataque de la mano del rival (empate: mayor coste). */
+export function usarDespojo(
+  estado: EstadoPartida,
+  jugador: EstadoJugador,
+  indiceMano: number
+): boolean {
+  if (jugador.mano[indiceMano] !== 'despojo' || !puedeUsarEspecial(estado, jugador, 'despojo')) {
+    return false;
+  }
+  const rival = rivalDe(estado, jugador);
+  if (rival.mano.length === 0) return false;
+
+  let mejorIdx = 0;
+  let mejorAtq = -1;
+  let mejorCoste = -1;
+  rival.mano.forEach((cid, i) => {
+    const c = CARTAS[cid];
+    const atq = c.ataque ?? -1;
+    if (atq > mejorAtq || (atq === mejorAtq && c.coste > mejorCoste)) {
+      mejorAtq = atq;
+      mejorCoste = c.coste;
+      mejorIdx = i;
+    }
+  });
+
+  jugador.horas -= CARTAS.despojo.coste;
+  jugador.descarte.push(jugador.mano.splice(indiceMano, 1)[0]);
+  const [descartada] = rival.mano.splice(mejorIdx, 1);
+  if (CARTAS[descartada].tipo !== 'tributo') {
+    rival.descarte.push(descartada);
+  }
+
+  const natRival = NATURALEZA_LIDER[rival.lider];
+  registrar(
+    estado,
+    `${jugador.nombre}: Eclipse Mental descarta ${nombreCarta(descartada, natRival)} de la mano de ${rival.nombre}.`
+  );
+  emitirVisual(estado, {
+    tipo: 'interaccion',
+    titulo: 'Eclipse Mental',
+    etiquetaValor: `-${nombreCarta(descartada, natRival)}`,
+    cartaOrigen: 'despojo',
+    cartaDestino: descartada,
+    esPositivo: false,
+    esRival: jugador.indice === 1,
+  });
+  return true;
+}
+
+/** Canto de Sopor (2h): duerme a una unidad enemiga durante 2 rondas. */
+export function usarSopor(
+  estado: EstadoPartida,
+  jugador: EstadoJugador,
+  indiceMano: number,
+  uidRival: string
+): boolean {
+  if (jugador.mano[indiceMano] !== 'sopor' || !puedeUsarEspecial(estado, jugador, 'sopor')) {
+    return false;
+  }
+  const rival = rivalDe(estado, jugador);
+  const objetivo = rival.soldados.find((s) => s.uid === uidRival && s.turnosDormido === 0);
+  if (!objetivo) return false;
+
+  jugador.horas -= CARTAS.sopor.coste;
+  jugador.descarte.push(jugador.mano.splice(indiceMano, 1)[0]);
+  objetivo.turnosDormido = 2;
+  objetivo.animacion = 'golpe';
+  emitirCambio(estado, objetivo, 'Duerme 2T', 'cubre');
+
+  const natRival = NATURALEZA_LIDER[rival.lider];
+  registrar(
+    estado,
+    `${jugador.nombre}: Canto de Sopor duerme a ${objetivo.nombrePropio ?? nombreCarta(objetivo.id, natRival)} (2 rondas).`
+  );
+  emitirVisual(estado, {
+    tipo: 'interaccion',
+    titulo: 'Canto de Sopor',
+    etiquetaValor: 'Zzz · 2R',
+    cartaOrigen: 'sopor',
+    cartaDestino: objetivo.id,
+    esPositivo: false,
+    esRival: jugador.indice === 1,
+  });
+  return true;
+}
+
+/** Sello de Trascender (2h): marca a un soldado aliado para que sobreviva el próximo cambio de fase. */
+export function usarTrascenderCarta(
+  estado: EstadoPartida,
+  jugador: EstadoJugador,
+  indiceMano: number,
+  uidAliado: string
+): boolean {
+  if (
+    jugador.mano[indiceMano] !== 'trascender_carta' ||
+    !puedeUsarEspecial(estado, jugador, 'trascender_carta')
+  ) {
+    return false;
+  }
+  const aliado = jugador.soldados.find((s) => s.uid === uidAliado && !s.trasciende);
+  if (!aliado) return false;
+
+  jugador.horas -= CARTAS.trascender_carta.coste;
+  jugador.descarte.push(jugador.mano.splice(indiceMano, 1)[0]);
+  aliado.trasciende = true;
+  aliado.animacion = 'buff';
+  emitirCambio(estado, aliado, 'Trasciende', 'escudo');
+
+  const nat = NATURALEZA_LIDER[jugador.lider];
+  registrar(
+    estado,
+    `${jugador.nombre}: Sello de Trascender consagra a ${aliado.nombrePropio ?? nombreCarta(aliado.id, nat)}.`
+  );
+  emitirVisual(estado, {
+    tipo: 'interaccion',
+    titulo: 'Sello de Trascender',
+    etiquetaValor: '✦ Trasciende',
+    cartaOrigen: 'trascender_carta',
+    cartaDestino: aliado.id,
+    esPositivo: true,
+    esRival: jugador.indice === 1,
+  });
   return true;
 }
 

@@ -12,6 +12,9 @@ export type Naturaleza = 'Día' | 'Noche';
 /** Identificador de los dos líderes legendarios (Kopos: Sol, hijo de Neevas; Neevas: Luna). */
 export type NombreLider = 'Kopos' | 'Neevas';
 
+/** Carril táctico del campo de batalla (0 = Izquierda, 1 = Centro, 2 = Derecha). */
+export type Carril = 0 | 1 | 2;
+
 /** Identificador único de cada carta definida en src/game/data/cards.ts. */
 export type IdCarta =
   | 'lancero'
@@ -22,6 +25,10 @@ export type IdCarta =
   | 'orin'
   | 'resucitadora'
   | 'ariete'
+  | 'intercambio'
+  | 'despojo'
+  | 'sopor'
+  | 'trascender_carta'
   | 'helia'
   | 'brisol'
   | 'nyra'
@@ -73,8 +80,20 @@ export interface UnidadEnMesa {
   trasciende: boolean;
   /** Si la defensa está protegida de todo daño hasta el siguiente turno (Tauro lunar). */
   inmune: boolean;
-  /** UID del soldado aliado al que este Guardián está cubriendo delante. */
+  /** Nombre propio único asignado a esta instancia si no es común. */
+  nombrePropio?: string;
+  /** Carril donde está desplegada la unidad o defensa (0 = Izq, 1 = Centro, 2 = Der). */
+  carril: Carril;
+  /** True si el soldado cruzó el puente hacia territorio rival (habilita combate en carril adyacente y alcance de torres). */
+  avanzado?: boolean;
+  /** UID del soldado aliado al que este Guardián está cubriendo en el mismo carril (absorción total, 6 PV, no puede atacar). */
   cubriendoUid?: string;
+  /** UID del soldado aliado al que este Guardián le prestó su escudo desde el carril adyacente (sí puede atacar sin escudo). */
+  prestandoEscudoUid?: string;
+  /** Puntos de escudo prestado (hasta 3) que absorben daño antes de los PV del aliado adyacente. */
+  escudoPrestado?: number;
+  /** UID del Guardián que prestó este escudo. */
+  escudoPrestadoDeUid?: string;
   /** Si dos Arqueros se fusionaron en Arqueros gemelos (6 de daño o 3 y 3 entre 2 rivales). */
   arquerosGemelos?: boolean;
   /** Señales transitorias de animación UI. */
@@ -213,6 +232,8 @@ export interface EstadoPartida {
   registro: string[];
   /** Contador incremental para generar UIDs únicos. */
   contadorUid: number;
+  /** Contador monótono de turnos/acciones para disparar siempre la IA aunque registro se recorte. */
+  turnoSeq: number;
   /** Último evento visual para reproducir la animación grande en el centro. */
   ultimaAccionVisual: EventoVisualPartida | null;
   /** Datos del último golpe directo carta-contra-carta (o contra castillo) para animar el choque físico y zamarreo. */
@@ -230,6 +251,13 @@ export interface EventoAtaqueDirecto {
   esRival: boolean;
   danio: number;
   esMuerte: boolean;
+  /** Segundo objetivo cuando Arqueros gemelos dividen 3+3 o un Hada reparte daño. */
+  objetivoSecundarioUid?: string | null;
+  danioSecundario?: number;
+  esGemelosDividido?: boolean;
+  esProyectil?: boolean;
+  /** True cuando el disparo proviene automáticamente de una Torre vigía. */
+  esTorreAuto?: boolean;
 }
 
 /** Evento visual transitorio mostrado en grande en el centro de la pantalla. */
@@ -256,13 +284,23 @@ export type ObjetivoAccion =
 /** Modo de selección interactiva activo en la interfaz. */
 export type ModoInteraccion =
   | { tipo: 'NINGUNO' }
+  | { tipo: 'DESPLEGAR'; indiceMano: number; idCarta: IdCarta; bonosAtq: number; bonosDef: number }
   | { tipo: 'ATACAR'; uidAtacante: string }
   | { tipo: 'CUBRIR'; uidProtector: string }
   | { tipo: 'UNIR_GEMELOS'; uidOrigen: string }
   | { tipo: 'DIVIDIR_GEMELOS'; uidAtacante: string; primerObjetivoUid?: string | null }
   | { tipo: 'ARIETE'; indiceMano: number }
+  | { tipo: 'SOPOR'; indiceMano: number }
+  | { tipo: 'TRASCENDER_CARTA'; indiceMano: number }
   | { tipo: 'TRIBUTO'; indiceMano: number }
-  | { tipo: 'HADA'; indiceMano: number; elegidos: string[] }
+  | {
+      tipo: 'HADA';
+      indiceMano: number;
+      elegidos: string[];
+      carril?: Carril;
+      bonosAtq?: number;
+      bonosDef?: number;
+    }
   | { tipo: 'JOYA' }
   | { tipo: 'PRESTADA' }
   | { tipo: 'MARTILLO'; uidOrin: string }

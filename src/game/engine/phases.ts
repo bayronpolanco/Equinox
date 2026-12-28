@@ -10,8 +10,13 @@ import {
 import { TALISMANES } from '../data/talismans';
 import { EstadoJugador, EstadoPartida, IdCarta, SignoEquinoccio, SignoPpt } from '../types';
 import { descartarCarta, elegirTalisman } from './actions';
-import { aplicarPasivoCancer, quitarBonoCoberturaGuardian } from './combat';
 import {
+  aplicarPasivoCancer,
+  dispararTorresAutomaticas,
+  quitarBonoCoberturaGuardian,
+} from './combat';
+import {
+  agregarBonoSiCabe,
   bonoFaseDeLider,
   cartasSobrantes,
   estadisticasLiderActual,
@@ -39,7 +44,7 @@ export function iniciarRonda(estado: EstadoPartida): void {
 
     robarCarta(jugador);
     if (jugador.talismanActivo) {
-      jugador.mano.push(TALISMANES[jugador.talismanActivo].tributoPorTurno);
+      agregarBonoSiCabe(jugador, TALISMANES[jugador.talismanActivo].tributoPorTurno);
     }
     aplicarPasivoCancer(estado, jugador);
   }
@@ -70,6 +75,7 @@ export function iniciarRonda(estado: EstadoPartida): void {
 export function avanzarTurno(estado: EstadoPartida): void {
   if (estado.subfase === 'FIN') return;
 
+  estado.turnoSeq += 1;
   const otro: 0 | 1 = estado.activo === 0 ? 1 : 0;
   if (!estado.paso[otro]) {
     estado.activo = otro;
@@ -81,6 +87,9 @@ export function avanzarTurno(estado: EstadoPartida): void {
   const humano = estado.jugadores[0];
   if (cartasSobrantes(humano) > 0 && estado.subfase === 'JUGANDO' && estado.activo === 0) {
     estado.subfase = 'DESCARTE';
+  } else if (estado.subfase === 'JUGANDO') {
+    // Disparo automático sin coste de torres operativas al enemigo en su carril y territorio
+    dispararTorresAutomaticas(estado, estado.jugadores[estado.activo]);
   }
 }
 
@@ -133,6 +142,10 @@ export function cambiarDeFase(estado: EstadoPartida): void {
           atacoEstaRonda: false,
           turnosDormido: 0,
           trasciende: false,
+          avanzado: false,
+          prestandoEscudoUid: undefined,
+          escudoPrestado: 0,
+          escudoPrestadoDeUid: undefined,
           mantoTrascender: REGLAS.escudoTrascender,
           animacion: 'entra' as const,
         };
@@ -209,7 +222,7 @@ export function resolverEquinoccio(
   registrar(estado, `Equinoccio: ${msg}`);
 
   for (const premio of PREMIOS_EQUINOCCIO[ganador.lider]) {
-    ganador.mano.push(premio);
+    agregarBonoSiCabe(ganador, premio);
   }
 
   // Inicia la Batalla Astral entre Legendarios.

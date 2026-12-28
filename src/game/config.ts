@@ -19,13 +19,16 @@ export const REGLAS = {
   costeConstruirDefensa: 2,
   costeHabilidad: 1,
   costePueblo: 2,
+  costeCambiarCarril: 1,
+  costeCruzarPuente: 1,
+  danioTorreAuto: 1,
   horasPorSacrificio: 1,
 
   /** Límites del tablero y de la mano. */
   maxSoldados: 5,
   maxDefensas: 3,
-  manoInicial: 3,
-  manoMaxima: 8,
+  manoInicial: 5,
+  manoMaxima: 10,
 
   /** Duración de la partida. */
   rondasPorFase: 3,
@@ -37,6 +40,7 @@ export const REGLAS = {
   /** Límites de cartas gratuitas (ataque / protección). */
   maxBonosTierraPorRonda: 2,
   maxBonosCieloPorTurno: 1,
+  maxBonosEnMano: 4,
 
   /** Valores numéricos de efectos base. */
   valorAumento: 1,
@@ -46,9 +50,13 @@ export const REGLAS = {
   bonoOrinVsDefensa: 3,
   penalizacionNoEnanoVsDefensa: 1,
   bonoGuardianCubriendo: 2,
+  escudoPrestadoGuardian: 3,
   ataqueArquerosGemelos: 6,
   danioArquerosGemelosDividido: 3,
   danioArieteOperativa: 3,
+  danioHadaCampo: 2,
+  danioHadaDividido: 1,
+  tamanoMazo: 30,
   curaPptBatallaCielo: 2,
   escudoTrascender: 4,
   curaCancerPasivo: 1,

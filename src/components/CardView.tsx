@@ -109,7 +109,10 @@ export const CardView: React.FC<CardViewProps> = ({
   const [popupOcultoUid, setPopupOcultoUid] = useState<number | null>(null);
   const def = CARTAS[id];
   const esGemelos = Boolean(unidad?.arquerosGemelos);
-  const nombreVisible = esGemelos ? 'Arqueros gemelos' : nombreCarta(id, naturalezaLider);
+  const nombreVisible = esGemelos
+    ? 'Arqueros gemelos'
+    : unidad?.nombrePropio ?? nombreCarta(id, naturalezaLider);
+  const esUnidadCombate = def.tipo === 'soldado' || def.tipo === 'hada';
   const pvActual = unidad ? unidad.pv : def.pv;
   const pvMax = pvMaxOverride ?? def.pv;
   const ataqueActual = ataqueOverride ?? def.ataque;
@@ -273,7 +276,7 @@ export const CardView: React.FC<CardViewProps> = ({
         )}
 
         {/* Orbe de Ataque (izquierda) y PV (derecha) */}
-        {def.tipo === 'soldado' && (
+        {esUnidadCombate && (
           <span
             className="absolute -bottom-1.5 -left-1.5 min-w-[23px] h-[23px] px-1 rounded-full bg-gradient-to-b from-[#ffc259] via-[#e37d1b] to-[#8f3606] border-[1.5px] border-[#fff0c2] text-[#1a0d02] text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shadow-md"
             title={`Ataque: ${ataqueActual}`}
@@ -375,13 +378,21 @@ export const CardView: React.FC<CardViewProps> = ({
 
   const textoEfectoCorto =
     def.tipo === 'hada'
-      ? `${def.raza === 'Día' ? '+' : 'Esc +'}${def.valorBendicion} a ${def.objetivosHada}`
+      ? 'Entra + 2 daño (1+1)'
       : def.tipo === 'tributo'
         ? def.id === 'aumento'
           ? `+${REGLAS.valorAumento} Ataque`
           : `+${REGLAS.valorProteccion} Escudo`
         : def.tipo === 'especial'
-          ? '3 daño / Destruye'
+          ? def.id === 'intercambio'
+            ? 'Cambia 1 por mazo'
+            : def.id === 'despojo'
+              ? 'Descarta >ATQ rival'
+              : def.id === 'sopor'
+                ? 'Duerme rival 2R'
+                : def.id === 'trascender_carta'
+                  ? 'Marca Trascender'
+                  : '3 daño / Destruye'
           : def.id === 'orin'
             ? 'Martillo · +3 vs Def'
             : def.id === 'resucitadora'
@@ -468,9 +479,9 @@ export const CardView: React.FC<CardViewProps> = ({
           </div>
         )}
 
-        {def.tipo === 'soldado' || def.tipo === 'defensa' ? (
+        {esUnidadCombate || def.tipo === 'defensa' ? (
           <div className="mt-1 flex items-center justify-between gap-1 text-[11px] font-extrabold tabular-nums">
-            {def.tipo === 'soldado' ? (
+            {esUnidadCombate ? (
               <span className="inline-flex items-center gap-0.5 text-[#ffbe55]">
                 <Flame className="w-3 h-3" />
                 {ataqueActual}
@@ -496,7 +507,7 @@ export const CardView: React.FC<CardViewProps> = ({
           </div>
         )}
 
-        {variante !== 'tablero' && textoEfectoCorto && (def.tipo === 'soldado' || def.tipo === 'defensa') && (
+        {variante !== 'tablero' && textoEfectoCorto && (esUnidadCombate || def.tipo === 'defensa') && (
           <div className="text-[9.5px] text-[var(--eq-text-muted)] leading-tight truncate mt-0.5">
             {textoEfectoCorto}
           </div>

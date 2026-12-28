@@ -30,6 +30,8 @@ const RETRATO_LIDER_MODAL: Record<string, string> = {
   Neevas: '/src/assets/images/neevas_lunar_leader_1798400813852.jpg',
 };
 
+const ALTAR_BACKDROP = '/src/assets/images/equinox_altar_backdrop_1798474009435.jpg';
+
 interface ModalContainerProps {
   children: React.ReactNode;
   titulo: string;
@@ -102,23 +104,80 @@ export const GameModals: React.FC<GameModalsProps> = ({
     const opciones = LISTA_CARTAS_MAZO.filter((id) => humano.mazo.includes(id));
     const nat = NATURALEZA_LIDER[humano.lider];
     return (
-      <ModalContainer
-        titulo="Elige tu tercera carta inicial"
-        subtitulo={`Ya recibiste al azar: ${humano.mano.map((id) => CARTAS[id].nombre).join(' y ')}.`}
-        ancho="lg"
+      <div
+        className="fixed inset-0 z-40 flex items-center justify-center p-4 eq-anim-fade"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Elección de carta inicial extra"
       >
-        <div className="flex flex-wrap justify-center gap-2.5">
-          {opciones.map((id) => (
-            <CardView
-              key={id}
-              id={id}
-              naturalezaLider={nat}
-              variante="modal"
-              onClick={() => onElegirInicial(id)}
-            />
-          ))}
+        <img
+          src={ALTAR_BACKDROP}
+          alt=""
+          referrerPolicy="no-referrer"
+          aria-hidden="true"
+          className="fixed inset-0 w-full h-full object-cover object-center"
+        />
+        <div
+          className="fixed inset-0 bg-gradient-to-b from-[#070b18]/80 via-[#0a1026]/74 to-[#070b18]/92"
+          aria-hidden="true"
+        />
+        <div className="relative z-10 w-full max-w-[840px] max-h-[92vh] overflow-y-auto eq-scroll rounded-2xl border border-[#e5c16c]/55 bg-[#0c1428]/92 text-[#f8f5ec] p-5 sm:p-7 text-center shadow-[0_24px_70px_rgba(0,0,0,0.72)]">
+          <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#e8cf91]">
+            Preparación de batalla · {humano.lider}
+          </p>
+          <h2
+            className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-wide text-[#fff8e6]"
+            style={{ textWrap: 'balance' }}
+          >
+            Elige tu carta inicial extra
+          </h2>
+
+          {/* Cartas ya repartidas visualmente */}
+          <div className="mt-4 rounded-2xl border border-[#f5c763]/40 bg-[#18223d]/80 px-4 py-3.5 shadow-inner">
+            <div className="flex items-center justify-center gap-2 mb-2.5">
+              <span className="h-px w-8 bg-gradient-to-r from-transparent to-[#e8cf91]/60" />
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#ffe49e]">
+                Ya en tu mano ({humano.mano.length} {humano.mano.length === 1 ? 'carta' : 'cartas'})
+              </p>
+              <span className="h-px w-8 bg-gradient-to-l from-transparent to-[#e8cf91]/60" />
+            </div>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              {humano.mano.map((id, idx) => (
+                <div
+                  key={`deal-${id}-${idx}`}
+                  className="pointer-events-none rounded-xl ring-2 ring-[#f5c763]/55 shadow-[0_6px_18px_rgba(0,0,0,0.45)] opacity-95 scale-[0.94] -my-1"
+                >
+                  <CardView
+                    id={id}
+                    naturalezaLider={nat}
+                    variante="modal"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-5 flex items-center justify-center gap-2">
+            <span className="h-px flex-1 max-w-[120px] bg-gradient-to-r from-transparent to-[#9fc5ff]/45" />
+            <p className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#d6def0]">
+              Elige 1 más de tu mazo ({REGLAS.manoInicial} jugables al iniciar)
+            </p>
+            <span className="h-px flex-1 max-w-[120px] bg-gradient-to-l from-transparent to-[#9fc5ff]/45" />
+          </div>
+
+          <div className="mt-3.5 flex flex-wrap justify-center gap-3">
+            {opciones.map((id) => (
+              <CardView
+                key={id}
+                id={id}
+                naturalezaLider={nat}
+                variante="modal"
+                onClick={() => onElegirInicial(id)}
+              />
+            ))}
+          </div>
         </div>
-      </ModalContainer>
+      </div>
     );
   }
 
@@ -127,27 +186,45 @@ export const GameModals: React.FC<GameModalsProps> = ({
     const dia = esDia(estado);
     return (
       <div
-        className="fixed inset-0 z-40 bg-black/76 backdrop-blur-md flex items-center justify-center p-4 eq-anim-fade"
+        className="fixed inset-0 z-40 flex items-center justify-center p-4 eq-anim-fade"
         role="dialog"
         aria-modal="true"
         aria-label="Altar de talismanes"
       >
+        <img
+          src={ALTAR_BACKDROP}
+          alt=""
+          referrerPolicy="no-referrer"
+          aria-hidden="true"
+          className="fixed inset-0 w-full h-full object-cover object-center"
+        />
         <div
-          className={`w-full max-w-[780px] max-h-[92vh] overflow-y-auto eq-scroll rounded-3xl border-2 p-6 sm:p-7 text-center shadow-2xl ${
+          className={`fixed inset-0 ${
             dia
-              ? 'border-[#f5c763]/75 bg-gradient-to-b from-[#2c1a0a]/96 via-[#1a1007]/96 to-[#120b05]/98 text-[#fff5df] shadow-[0_0_50px_rgba(255,168,48,0.28)]'
-              : 'border-[#8ec2ff]/75 bg-gradient-to-b from-[#0d1c3d]/96 via-[#091229]/96 to-[#060b19]/98 text-[#eef5ff] shadow-[0_0_50px_rgba(104,174,255,0.28)]'
+              ? 'bg-gradient-to-b from-[#1a1005]/78 via-[#120b05]/72 to-[#090603]/92'
+              : 'bg-gradient-to-b from-[#070f26]/80 via-[#070e22]/74 to-[#040814]/92'
+          }`}
+          aria-hidden="true"
+        />
+        <div
+          className={`relative z-10 w-full max-w-[820px] max-h-[92vh] overflow-y-auto eq-scroll rounded-2xl border p-6 sm:p-8 text-center shadow-[0_24px_72px_rgba(0,0,0,0.75)] ${
+            dia
+              ? 'border-[#f5c763]/65 bg-[#160f09]/88 text-[#fff5df]'
+              : 'border-[#8ec2ff]/65 bg-[#091226]/90 text-[#eef5ff]'
           }`}
         >
-          <p className="text-[11px] font-semibold tracking-widest uppercase opacity-75">
+          <p className="text-[11px] font-semibold tracking-[0.16em] uppercase opacity-80">
             Altar de las Constelaciones · Fase {dia ? 'Solar (Día)' : 'Lunar (Noche)'}
           </p>
-          <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-wide">
+          <h2
+            className="mt-1.5 font-display text-3xl sm:text-4xl font-bold tracking-wide"
+            style={{ textWrap: 'balance' }}
+          >
             Elige tu talismán
           </h2>
-          <p className="mt-1.5 text-[13px] opacity-80 max-w-[56ch] mx-auto">
-            Cada talismán se usa una vez por partida. Su medallón otorga un efecto pasivo, un
-            tributo por ronda y despierta la joya {dia ? 'Solar' : 'Lunar'} en esta fase.
+          <p className="mt-2 text-[13.5px] opacity-85 max-w-[56ch] mx-auto">
+            Cada talismán se usa una vez por partida. Otorga un efecto pasivo, un tributo por ronda y despierta la joya{' '}
+            {dia ? 'Solar' : 'Lunar'} en esta fase.
           </p>
 
           <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
@@ -158,10 +235,10 @@ export const GameModals: React.FC<GameModalsProps> = ({
                   key={nombre}
                   type="button"
                   onClick={() => onElegirTalisman(nombre)}
-                  className={`group relative rounded-2xl border-2 p-4 transition-all duration-200 hover:-translate-y-1 text-left flex flex-col gap-3 cursor-pointer ${
+                  className={`group relative rounded-2xl border p-4 transition-all duration-200 hover:-translate-y-0.5 text-left flex flex-col gap-3 cursor-pointer ${
                     dia
-                      ? 'border-[#e5b34c]/55 bg-gradient-to-b from-[#3b2310]/85 to-[#1f1207]/90 hover:border-[#ffe599] hover:shadow-[0_12px_28px_rgba(255,168,48,0.3)]'
-                      : 'border-[#7db2f5]/55 bg-gradient-to-b from-[#13264f]/85 to-[#091229]/90 hover:border-[#cce4ff] hover:shadow-[0_12px_28px_rgba(110,178,255,0.3)]'
+                      ? 'border-[#e5b34c]/50 bg-[#26170b]/88 hover:border-[#ffe599] hover:shadow-[0_12px_28px_rgba(255,168,48,0.26)]'
+                      : 'border-[#7db2f5]/50 bg-[#0e1d3d]/88 hover:border-[#cce4ff] hover:shadow-[0_12px_28px_rgba(110,178,255,0.26)]'
                   }`}
                 >
                   {/* Encabezado: medallón + nombre + tributo */}
@@ -293,273 +370,243 @@ export const GameModals: React.FC<GameModalsProps> = ({
     const cantAumento = humano.mano.filter((id) => id === 'aumento').length;
     const cantProteccion = humano.mano.filter((id) => id === 'proteccion').length;
     const puedeCarta = miTurno && humano.bonosUsadosRonda < REGLAS.maxBonosCieloPorTurno;
+    const defensasRivales = rival.defensas.filter((d) => d.pv > 0);
+    const nivelFase = (estado.fase + 1) * 25;
 
-    const renderCombatienteAstral = (
-      jugador: typeof humano,
-      pvActual: number,
-      ataque: number,
-      esIzquierda: boolean,
-      tieneTurno: boolean
-    ) => {
-      const esSolarLider = jugador.lider === 'Kopos';
-      const pct = Math.max(0, Math.min(100, (pvActual / pvMaxLider) * 100));
-      const segmentos = Math.min(pvMaxLider, 15);
-      const llenos = Math.round((pvActual / pvMaxLider) * segmentos);
+    const colorBarraHp = (pct: number) =>
+      pct > 55
+        ? 'bg-gradient-to-r from-[#22c55e] to-[#86efac]'
+        : pct > 25
+          ? 'bg-gradient-to-r from-[#eab308] to-[#fde047]'
+          : 'bg-gradient-to-r from-[#dc2626] to-[#f87171]';
 
-      return (
-        <div
-          className={`relative flex flex-col items-center gap-3 p-4 sm:p-5 rounded-3xl border-2 backdrop-blur-md transition-all duration-300 ${
-            esSolarLider
-              ? 'border-[#ffd978]/85 bg-gradient-to-b from-[#6b3610]/78 via-[#3d1c2e]/84 to-[#1e1233]/90'
-              : 'border-[#9ee0ff]/85 bg-gradient-to-b from-[#1a3c85]/78 via-[#261f5e]/84 to-[#111538]/90'
-          } ${
-            tieneTurno
-              ? esSolarLider
-                ? 'shadow-[0_0_46px_rgba(255,190,68,0.62)] scale-[1.03] ring-2 ring-[#fff1ba]'
-                : 'shadow-[0_0_46px_rgba(122,202,255,0.65)] scale-[1.03] ring-2 ring-[#d9f3ff]'
-              : 'opacity-82'
-          }`}
-        >
-          {/* Etiqueta de bando y foco de turno */}
-          <div className="flex items-center gap-2">
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-widest uppercase ${
-                esSolarLider
-                  ? 'bg-[#ffbe47]/25 text-[#fff2c2] border border-[#ffda78]/60'
-                  : 'bg-[#6dc6ff]/25 text-[#e6f7ff] border border-[#9ee0ff]/60'
-              }`}
-            >
-              {esIzquierda ? 'Tu Legendario' : 'Rival Legendario'}
-            </span>
-            {tieneTurno && (
-              <span className="px-2 py-0.5 rounded-full bg-white/90 text-[#1c1330] text-[10px] font-extrabold tracking-wide animate-pulse">
-                EN TURNO
-              </span>
-            )}
-          </div>
-
-          {/* Retrato teatral grande con halo estelar */}
-          <div className="relative">
-            <div
-              className={`absolute -inset-3 rounded-full blur-xl opacity-75 ${
-                esSolarLider
-                  ? 'bg-[radial-gradient(circle,#ffe48a_0%,#ff8c29_55%,transparent_75%)]'
-                  : 'bg-[radial-gradient(circle,#b8f0ff_0%,#5c9aff_55%,transparent_75%)]'
-              }`}
-              aria-hidden="true"
-            />
-            <div
-              className={`relative w-28 h-28 sm:w-36 sm:h-36 rounded-full p-1 border-4 shadow-2xl ${
-                esSolarLider
-                  ? 'border-[#ffe599] bg-gradient-to-tr from-[#ff8a24] to-[#fff1b5]'
-                  : 'border-[#c4ebff] bg-gradient-to-tr from-[#4b92ff] to-[#e6f8ff]'
-              }`}
-            >
-              <img
-                src={RETRATO_LIDER_MODAL[jugador.lider]}
-                alt={jugador.lider}
-                referrerPolicy="no-referrer"
-                className={`w-full h-full object-cover rounded-full ${
-                  esIzquierda ? '' : '-scale-x-100'
-                }`}
-              />
-            </div>
-            <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-gradient-to-b from-[#ff596c] to-[#9e142c] border-2 border-[#ffe59e] text-white font-display text-sm sm:text-base font-extrabold tabular-nums shadow-xl whitespace-nowrap">
-              {pvActual} / {pvMaxLider} PV
-            </div>
-          </div>
-
-          {/* Nombre legendario */}
-          <div className="mt-2 text-center">
-            <div className="font-display text-2xl sm:text-3xl font-bold tracking-wider text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]">
-              {jugador.lider}
-            </div>
-            <div className="text-[11px] font-medium text-white/75">
-              {esSolarLider ? 'Señor del Fuego Solar' : 'Señor de la Luz Lunar'}
-            </div>
-          </div>
-
-          {/* Barra de vida segmentada */}
-          <div className="w-full space-y-1">
-            <div className="w-full h-3 rounded-full bg-black/55 p-0.5 border border-white/20 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  esSolarLider
-                    ? 'bg-gradient-to-r from-[#ff5e2b] via-[#ffaa33] to-[#fff099]'
-                    : 'bg-gradient-to-r from-[#3a7bff] via-[#66c2ff] to-[#e0f7ff]'
-                }`}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <div className="flex justify-center gap-0.5" aria-hidden="true">
-              {Array.from({ length: segmentos }).map((_, i) => (
-                <span
-                  key={i}
-                  className={`h-1.5 flex-1 rounded-sm ${
-                    i < llenos
-                      ? esSolarLider
-                        ? 'bg-[#ffd873]'
-                        : 'bg-[#8fd9ff]'
-                      : 'bg-white/15'
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Estadísticas astrales */}
-          <div className="flex flex-wrap items-center justify-center gap-2 text-[12px] font-bold tabular-nums">
-            <span className="px-3 py-1 rounded-xl bg-black/42 border border-[#ffbe55]/60 text-[#ffe08a]">
-              ATQ {ataque}
-            </span>
-            {jugador.escudoLider > 0 && (
-              <span className="px-3 py-1 rounded-xl bg-[#0e325c]/75 border border-[#8ce0ff]/70 text-[#cff2ff]">
-                Escudo {jugador.escudoLider}
-              </span>
-            )}
-            {bonoFaseDeLider(estado, jugador) > 0 && (
-              <span className="px-2.5 py-1 rounded-xl bg-white/15 border border-white/40 text-white">
-                ★ Fase a favor
-              </span>
-            )}
-          </div>
-        </div>
-      );
-    };
+    const pctRival = Math.max(0, Math.min(100, (b.pvLideres[1] / pvMaxLider) * 100));
+    const pctHumano = Math.max(0, Math.min(100, (b.pvLideres[0] / pvMaxLider) * 100));
+    const rivalSolar = rival.lider === 'Kopos';
+    const humanoSolar = humano.lider === 'Kopos';
 
     return (
       <div
-        className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 eq-anim-fade overflow-y-auto"
+        className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-5 eq-anim-fade"
         role="dialog"
         aria-modal="true"
         aria-label="Batalla Astral entre Legendarios"
       >
-        {/* Escenario cósmico dividido Solar / Lunar */}
         <div
-          className="fixed inset-0 bg-[linear-gradient(120deg,rgba(92,42,14,0.92)_0%,rgba(44,24,68,0.94)_50%,rgba(16,42,102,0.92)_100%)] backdrop-blur-md"
+          className="fixed inset-0 bg-[#0d1028]/88 backdrop-blur-md"
           aria-hidden="true"
         />
-        <div className="fixed inset-0 eq-starfield pointer-events-none" aria-hidden="true" />
-        {/* Astrolabio monumental detrás del duelo */}
-        <svg
-          viewBox="0 0 400 400"
-          className="fixed w-[520px] h-[520px] sm:w-[680px] sm:h-[680px] opacity-28 eq-astrolabe-spin pointer-events-none"
-          aria-hidden="true"
-        >
-          <circle cx="200" cy="200" r="188" fill="none" stroke="#ffe7a3" strokeWidth="1.5" strokeDasharray="8 6" />
-          <circle cx="200" cy="200" r="154" fill="none" stroke="#a6ddff" strokeWidth="1.2" strokeDasharray="3 5" />
-          <circle cx="200" cy="200" r="118" fill="none" stroke="#ffffff" strokeWidth="0.9" />
-          <line x1="200" y1="8" x2="200" y2="392" stroke="#ffe7a3" strokeWidth="0.8" />
-          <line x1="8" y1="200" x2="392" y2="200" stroke="#a6ddff" strokeWidth="0.8" />
-        </svg>
 
-        {/* Marco teatral */}
-        <div className="relative z-10 w-full max-w-[920px] my-auto rounded-3xl border-2 border-[#ffe29e]/75 bg-gradient-to-b from-[#2b1f4f]/72 via-[#1c1a42]/82 to-[#141738]/90 shadow-[0_0_80px_rgba(148,118,255,0.42)] p-4 sm:p-7 text-center text-white">
-          <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full border border-[#ffe29e]/50 bg-black/35 text-[10.5px] font-bold tracking-[0.28em] uppercase text-[#ffe8a6]">
-            ✦ Duelo de Legendarios · Fase {estado.fase + 1} ✦
-          </div>
-          <h2 className="mt-2 font-display text-3xl sm:text-5xl font-bold tracking-wider bg-gradient-to-r from-[#ffe28a] via-[#ffffff] to-[#a8e2ff] bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(255,244,200,0.45)]">
-            BATALLA ASTRAL
-          </h2>
-          <p className="mt-1 text-[12.5px] text-white/80">
-            Máx. 1 carta por turno · Cada 2 turnos: Piedra, Papel o Tijera (+{REGLAS.curaPptBatallaCielo} PV al ganador).
-          </p>
+        {/* Consola de Batalla Astral estilo Pokémon */}
+        <div className="relative z-10 w-full max-w-[780px] rounded-3xl overflow-hidden border-4 border-[#e8d59e] shadow-[0_0_70px_rgba(120,160,255,0.38)] bg-[#141938] text-white">
+          {/* Escenario diagonal de combate */}
+          <div className="relative h-[300px] sm:h-[340px] w-full overflow-hidden bg-[linear-gradient(180deg,#1a2661_0%,#2b2b72_44%,#1d3d6b_72%,#13284a_100%)]">
+            <div className="absolute inset-0 eq-starfield opacity-90 pointer-events-none" aria-hidden="true" />
+            {/* Resplandor central de choque astral */}
+            <div
+              className="absolute inset-0 bg-[radial-gradient(ellipse_60%_45%_at_50%_58%,rgba(255,232,165,0.18),transparent_72%)] pointer-events-none"
+              aria-hidden="true"
+            />
 
-          {/* Escenario frente a frente */}
-          <div className="mt-5 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-4">
-            {renderCombatienteAstral(humano, b.pvLideres[0], atqHumano, true, miTurno)}
-
-            <div className="flex flex-col items-center justify-center py-1 md:px-2">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-[#ffe599] bg-[radial-gradient(circle,#fff6cc_0%,#d4882a_48%,#3b2069_100%)] shadow-[0_0_32px_rgba(255,214,110,0.75)] flex items-center justify-center">
-                <span className="font-display text-2xl sm:text-3xl font-extrabold text-[#1f1203] tracking-tighter">
-                  VS
+            {/* Placa superior izquierda: RIVAL (estilo Pokémon) */}
+            <div className="absolute top-4 left-4 sm:top-6 sm:left-7 w-[205px] sm:w-[260px] rounded-xl border-2 border-[#d4c49a] bg-[#f8f5ec] text-[#1a1829] px-3 py-2 shadow-xl">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-display text-[15px] sm:text-[17px] font-extrabold tracking-wide truncate">
+                  {rival.lider.toUpperCase()}
+                </span>
+                <span className="text-[11px] font-extrabold text-[#4b4766] tabular-nums">
+                  Nv.{nivelFase}
                 </span>
               </div>
-              <div className="mt-2 text-[10px] font-bold tracking-widest uppercase text-[#ffe8a6]/90">
-                {miTurno ? 'Tu golpe' : 'Rival'}
+              <div className="mt-1.5 flex items-center gap-2">
+                <span className="text-[10px] font-black text-[#c27a0e] tracking-tight">PV</span>
+                <div className="flex-1 h-2.5 rounded-full bg-[#2f2d3e] p-[2px]">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${colorBarraHp(pctRival)}`}
+                    style={{ width: `${pctRival}%` }}
+                  />
+                </div>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-[10.5px] font-bold text-[#4a4760] tabular-nums">
+                <span>ATQ {atqRival} {bonoFaseDeLider(estado, rival) > 0 ? '★' : ''}</span>
+                <span>
+                  {rival.escudoLider > 0 ? `Esc +${rival.escudoLider} · ` : ''}
+                  {b.pvLideres[1]}/{pvMaxLider}
+                </span>
               </div>
             </div>
 
-            {renderCombatienteAstral(rival, b.pvLideres[1], atqRival, false, !miTurno)}
-          </div>
-
-          {/* Narrador dramático del último golpe */}
-          <div className="mt-5 mx-auto max-w-xl rounded-2xl border border-[#ffe29e]/45 bg-black/42 px-4 py-2.5 text-[13.5px] font-semibold text-[#ffe8a6] shadow-inner">
-            {b.ultimoGolpe}
-          </div>
-
-          {/* Controles teatrales de batalla */}
-          {b.esperandoPpt ? (
-            <div className="mt-5 mx-auto max-w-lg rounded-2xl border-2 border-[#ffe29e]/85 bg-gradient-to-b from-[#3b215c]/92 to-[#191538]/95 p-4 shadow-[0_0_32px_rgba(255,214,110,0.38)]">
-              <div className="font-display text-lg font-bold text-[#ffe8a6] tracking-wide">
-                ¡Duelo Astral! Piedra, Papel o Tijera
+            {/* Pedestal + Sprite Rival (arriba derecha) */}
+            <div className="absolute top-12 right-5 sm:top-10 sm:right-14 flex flex-col items-center">
+              <div
+                className={`relative z-10 w-24 h-24 sm:w-32 sm:h-32 rounded-full p-1 border-[3px] transition-transform duration-300 ${
+                  rivalSolar
+                    ? 'border-[#ffe599] bg-gradient-to-tr from-[#ff8a24] to-[#fff1b5]'
+                    : 'border-[#c4ebff] bg-gradient-to-tr from-[#4b92ff] to-[#e6f8ff]'
+                } ${!miTurno ? 'scale-110 shadow-[0_0_32px_rgba(255,220,130,0.8)]' : 'shadow-xl'}`}
+              >
+                <img
+                  src={RETRATO_LIDER_MODAL[rival.lider]}
+                  alt={rival.lider}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover rounded-full -scale-x-100"
+                />
               </div>
-              <p className="mt-1 text-[12px] text-white/80">
-                El ganador recupera +{REGLAS.curaPptBatallaCielo} PV en combate.
-                {b.ultimoPpt ? ` ${b.ultimoPpt}` : ''}
+              {/* Base elíptica flotante */}
+              <div
+                className={`-mt-4 w-32 sm:w-44 h-8 rounded-[50%] border-2 ${
+                  rivalSolar
+                    ? 'border-[#ffcf6e]/80 bg-[radial-gradient(ellipse_at_center,#7a3d14_0%,#2d1624_80%)]'
+                    : 'border-[#9ad4ff]/80 bg-[radial-gradient(ellipse_at_center,#1b4d8a_0%,#0f1c3d_80%)]'
+                } shadow-[0_10px_24px_rgba(0,0,0,0.55)]`}
+                aria-hidden="true"
+              />
+            </div>
+
+            {/* Pedestal + Sprite Jugador (abajo izquierda) */}
+            <div className="absolute bottom-3 left-5 sm:bottom-4 sm:left-14 flex flex-col items-center">
+              <div
+                className={`relative z-10 w-28 h-28 sm:w-36 sm:h-36 rounded-full p-1 border-[3.5px] transition-transform duration-300 ${
+                  humanoSolar
+                    ? 'border-[#ffe599] bg-gradient-to-tr from-[#ff8a24] to-[#fff1b5]'
+                    : 'border-[#c4ebff] bg-gradient-to-tr from-[#4b92ff] to-[#e6f8ff]'
+                } ${miTurno ? 'scale-105 shadow-[0_0_34px_rgba(255,225,135,0.82)]' : 'shadow-xl'}`}
+              >
+                <img
+                  src={RETRATO_LIDER_MODAL[humano.lider]}
+                  alt={humano.lider}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover rounded-full"
+                />
+              </div>
+              <div
+                className={`-mt-5 w-36 sm:w-48 h-9 rounded-[50%] border-2 ${
+                  humanoSolar
+                    ? 'border-[#ffcf6e]/85 bg-[radial-gradient(ellipse_at_center,#8c4616_0%,#2d1624_80%)]'
+                    : 'border-[#9ad4ff]/85 bg-[radial-gradient(ellipse_at_center,#1f599e_0%,#0f1c3d_80%)]'
+                } shadow-[0_12px_26px_rgba(0,0,0,0.58)]`}
+                aria-hidden="true"
+              />
+            </div>
+
+            {/* Placa inferior derecha: JUGADOR (estilo Pokémon) */}
+            <div className="absolute bottom-4 right-4 sm:bottom-6 sm:right-7 w-[215px] sm:w-[275px] rounded-xl border-2 border-[#d4c49a] bg-[#f8f5ec] text-[#1a1829] px-3 py-2.5 shadow-xl">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-display text-[15px] sm:text-[17px] font-extrabold tracking-wide truncate">
+                  {humano.lider.toUpperCase()}
+                </span>
+                <span className="text-[11px] font-extrabold text-[#4b4766] tabular-nums">
+                  Nv.{nivelFase}
+                </span>
+              </div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <span className="text-[10px] font-black text-[#c27a0e] tracking-tight">PV</span>
+                <div className="flex-1 h-2.5 rounded-full bg-[#2f2d3e] p-[2px]">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${colorBarraHp(pctHumano)}`}
+                    style={{ width: `${pctHumano}%` }}
+                  />
+                </div>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-[11px] font-extrabold text-[#1f1c33] tabular-nums">
+                <span className="text-[#4a4760]">
+                  ATQ {atqHumano} {bonoFaseDeLider(estado, humano) > 0 ? '★' : ''}
+                  {humano.escudoLider > 0 ? ` · Esc +${humano.escudoLider}` : ''}
+                </span>
+                <span>{b.pvLideres[0]} / {pvMaxLider}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Caja clásica inferior de Pokémon: diálogo + menú 2x2 */}
+          <div className="grid grid-cols-1 sm:grid-cols-[1.15fr_1fr] border-t-4 border-[#e8d59e] bg-[#212b54]">
+            {/* Cuadro de narración */}
+            <div className="p-4 sm:p-5 flex flex-col justify-between border-b-2 sm:border-b-0 sm:border-r-4 border-[#e8d59e] min-h-[116px] text-left bg-[#1d2547]">
+              <p className="font-display text-[14px] sm:text-[15.5px] font-semibold leading-snug text-[#fff8e6]">
+                {b.esperandoPpt
+                  ? `¡Duelo Astral! Elige Piedra, Papel o Tijera (+${REGLAS.curaPptBatallaCielo} PV al ganador).${b.ultimoPpt ? ` ${b.ultimoPpt}` : ''}`
+                  : b.ultimoGolpe}
               </p>
-              <div className="mt-3.5 grid grid-cols-3 gap-2.5">
-                {SIGNOS_PPT.map((signo) => (
-                  <button
-                    key={signo}
-                    type="button"
-                    onClick={() => onResolverPptCielo(signo)}
-                    className="py-3 px-2 rounded-xl border-2 border-[#ffd878]/75 bg-gradient-to-b from-[#543280] to-[#261a45] hover:border-[#fff3c4] hover:-translate-y-0.5 text-white font-display text-[14px] font-bold transition-all cursor-pointer shadow-lg"
-                  >
-                    {signo === 'Piedra' ? '✊' : signo === 'Papel' ? '✋' : '✌'}{' '}
-                    <span className="block text-[12.5px] mt-0.5">{signo}</span>
-                  </button>
-                ))}
-              </div>
+              <span className="mt-2 text-[10.5px] font-semibold tracking-wider uppercase text-[#c7d3f5]">
+                Batalla Astral · Fase {estado.fase + 1} · {miTurno ? '¿Qué hará ' + humano.lider + '?' : rival.lider + ' está atacando...'}
+              </span>
             </div>
-          ) : miTurno ? (
-            <div className="mt-5 flex flex-col gap-3">
-              <div className="flex flex-wrap justify-center gap-2.5">
-                <button
-                  type="button"
-                  disabled={!puedeCarta || cantAumento === 0}
-                  onClick={() => onCartaCielo('aumento')}
-                  className="px-4 py-2 rounded-xl border-2 border-[#ffbe55]/75 bg-gradient-to-b from-[#7d3610] to-[#471c05] hover:brightness-110 text-[#fff2cc] text-[13px] font-bold disabled:opacity-40 cursor-pointer"
-                >
-                  +1 Ataque ({cantAumento})
-                </button>
-                <button
-                  type="button"
-                  disabled={!puedeCarta || cantProteccion === 0}
-                  onClick={() => onCartaCielo('proteccion')}
-                  className="px-4 py-2 rounded-xl border-2 border-[#7ed8ff]/75 bg-gradient-to-b from-[#175587] to-[#0b2a4a] hover:brightness-110 text-[#e0f6ff] text-[13px] font-bold disabled:opacity-40 cursor-pointer"
-                >
-                  +1 Protección ({cantProteccion})
-                </button>
-              </div>
 
-              <div className="flex flex-wrap justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onGolpeCielo('lider')}
-                  className="px-7 py-3 rounded-2xl bg-gradient-to-b from-[#ffe699] via-[#f0a82e] to-[#c4720d] border-2 border-[#fff7d6] text-[#211203] text-[15px] font-extrabold shadow-[0_0_28px_rgba(255,196,72,0.65)] hover:scale-[1.03] active:scale-[0.98] transition-transform cursor-pointer"
-                >
-                  ⚔ Golpear a {rival.lider} ({atqHumano})
-                </button>
-                {rival.defensas
-                  .filter((d) => d.pv > 0)
-                  .map((d) => (
+            {/* Cuadrícula de comandos 2x2 o Piedra/Papel/Tijera */}
+            <div className="p-3 bg-[#f8f5ec] text-[#1a1829] flex items-center justify-center">
+              {b.esperandoPpt ? (
+                <div className="grid grid-cols-3 gap-2 w-full">
+                  {SIGNOS_PPT.map((signo) => (
                     <button
-                      key={d.uid}
+                      key={signo}
                       type="button"
-                      onClick={() => onGolpeCielo(d.uid)}
-                      className="px-4 py-3 rounded-2xl border-2 border-[#a8d4ff]/75 bg-[#1b3266]/90 hover:bg-[#25458c] text-[#ebf6ff] text-[13.5px] font-bold cursor-pointer"
+                      onClick={() => onResolverPptCielo(signo)}
+                      className="py-3 px-1.5 rounded-xl border-2 border-[#3c2d6e] bg-gradient-to-b from-[#fff] to-[#e6dff7] hover:border-[#d99b26] hover:-translate-y-0.5 font-display text-[13px] font-extrabold text-[#1f163b] shadow transition-all cursor-pointer"
                     >
-                      Atacar {CARTAS[d.id].nombre} ({d.pv} PV)
+                      <span className="block text-lg leading-none">
+                        {signo === 'Piedra' ? '✊' : signo === 'Papel' ? '✋' : '✌'}
+                      </span>
+                      <span className="block mt-1">{signo}</span>
                     </button>
                   ))}
-              </div>
+                </div>
+              ) : miTurno ? (
+                <div className="grid grid-cols-2 gap-2 w-full">
+                  <button
+                    type="button"
+                    onClick={() => onGolpeCielo('lider')}
+                    className="py-2.5 px-3 rounded-xl border-2 border-[#c27012] bg-gradient-to-b from-[#ffe29a] to-[#f0ab35] hover:brightness-105 text-[#211203] font-display text-[13.5px] font-extrabold shadow cursor-pointer text-left"
+                  >
+                    ▸ GOLPEAR
+                    <span className="block text-[10px] font-sans font-bold opacity-80">
+                      {atqHumano} daño a {rival.lider}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={defensasRivales.length === 0}
+                    onClick={() => {
+                      if (defensasRivales[0]) onGolpeCielo(defensasRivales[0].uid);
+                    }}
+                    className="py-2.5 px-3 rounded-xl border-2 border-[#3366b0] bg-gradient-to-b from-[#d8ebff] to-[#9fc8fa] hover:brightness-105 text-[#0f2547] font-display text-[13px] font-extrabold shadow disabled:opacity-40 cursor-pointer text-left"
+                  >
+                    ▸ DEFENSA
+                    <span className="block text-[10px] font-sans font-bold opacity-80">
+                      {defensasRivales[0]
+                        ? `${CARTAS[defensasRivales[0].id].nombre} (${defensasRivales[0].pv} PV)`
+                        : 'Sin defensas'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!puedeCarta || cantAumento === 0}
+                    onClick={() => onCartaCielo('aumento')}
+                    className="py-2.5 px-3 rounded-xl border-2 border-[#b54120] bg-gradient-to-b from-[#ffd7cc] to-[#ffa58c] hover:brightness-105 text-[#3d1106] font-display text-[12.5px] font-extrabold shadow disabled:opacity-40 cursor-pointer text-left"
+                  >
+                    ▸ +1 ATAQUE
+                    <span className="block text-[10px] font-sans font-bold opacity-80">
+                      Cartas: {cantAumento}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!puedeCarta || cantProteccion === 0}
+                    onClick={() => onCartaCielo('proteccion')}
+                    className="py-2.5 px-3 rounded-xl border-2 border-[#1b7a78] bg-gradient-to-b from-[#ccf7f5] to-[#8ae0dc] hover:brightness-105 text-[#08302f] font-display text-[12.5px] font-extrabold shadow disabled:opacity-40 cursor-pointer text-left"
+                  >
+                    ▸ ESCUDO
+                    <span className="block text-[10px] font-sans font-bold opacity-80">
+                      Cartas: {cantProteccion}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <p className="font-display text-[14px] font-bold text-[#2b2945]">
+                  Esperando ataque de {rival.lider}...
+                </p>
+              )}
             </div>
-          ) : (
-            <p className="mt-5 text-[15px] font-display font-semibold tracking-wider text-[#b8dcff] animate-pulse">
-              {rival.lider} prepara su golpe astral...
-            </p>
-          )}
+          </div>
         </div>
       </div>
     );

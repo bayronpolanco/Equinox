@@ -1,6 +1,6 @@
 import { REGLAS } from '../config';
 import { CARTAS, NATURALEZA_LIDER, nombreCarta } from '../data/cards';
-import { EstadoJugador, EstadoPartida, UnidadEnMesa } from '../types';
+import { Carril, EstadoJugador, EstadoPartida, IdCarta, UnidadEnMesa } from '../types';
 import {
   bonoFaseDeLider,
   emitirCambio,
@@ -10,7 +10,179 @@ import {
   sinDefensasOperativas,
 } from './state';
 
-/** Encuentra el soldado aliado que actualmente está cubriendo a otra unidad. */
+/** Indica si una carta ataca a distancia (puede disparar a través de cualquier carril). */
+export function esUnidadADistancia(id: IdCarta): boolean {
+  return (
+    id === 'lancero' ||
+    id === 'helia' ||
+    id === 'brisol' ||
+    id === 'nyra' ||
+    id === 'lunet'
+  );
+}
+
+/** Devuelve la defensa operativa situada en un carril específico, si existe. */
+export function defensaOperativaEnCarril(
+  jugador: EstadoJugador,
+  carril: Carril
+): UnidadEnMesa | null {
+  return jugador.defensas.find((d) => d.pv > 0 && d.carril === carril) ?? null;
+}
+
+/** True si el carril dado no tiene ninguna defensa operativa. */
+export function sinDefensaEnCarril(jugador: EstadoJugador, carril: Carril): boolean {
+  return defensaOperativaEnCarril(jugador, carril) === null;
+}
+
+/** Nombre legible de un carril. */
+export function nombreCarril(carril: Carril): string {
+  return carril === 0 ? 'Izquierda' : carril === 1 ? 'Centro' : 'Derecha';
+}
+
+/**
+ * Regla de alcance por carril:
+ * - A distancia: puede atacar cualquier carril y el castillo si no hay defensa en su carril o en general.
+ * - Cuerpo a cuerpo: solo su propio carril; si cruzó el puente (`avanzado`), también carriles adyacentes.
+ *   Solo puede atacar el castillo si no hay defensa operativa en su carril.
+ */
+export function puedeAtacarObjetivoPorCarril(
+  atacante: UnidadEnMesa,
+  defensorJugador: EstadoJugador,
+  uidObjetivo: string | null
+): boolean {
+  const distancia = esUnidadADistancia(atacante.id);
+
+  if (uidObjetivo === null) {
+    if (distancia) {
+      return sinDefensasOperativas(defensorJugador) || sinDefensaEnCarril(defensorJugador, atacante.carril);
+    }
+    return sinDefensaEnCarril(defensorJugador, atacante.carril);
+  }
+
+  const obj =
+    defensorJugador.soldados.find((s) => s.uid === uidObjetivo) ??
+    defensorJugador.defensas.find((d) => d.uid === uidObjetivo && d.pv > 0);
+  if (!obj) return false;
+
+  if (distancia) return true;
+  if (obj.carril === atacante.carril) return true;
+  if (atacante.avanzado && Math.abs(obj.carril - atacante.carril) === 1) return true;
+  return false;
+}
+
+/** Cambia el carril de un soldado (cuesta 1h). Las defensas no pueden cambiar de carril. */
+export function cambiarCarrilUnidad(
+  estado: EstadoPartida,
+  jugador: EstadoJugador,
+  uid: string,
+  nuevoCarril: Carril
+): boolean {
+  if (estado.subfase !== 'JUGANDO' || jugador.horas < REGLAS.costeCambiarCarril) return false;
+  const sol = jugador.soldados.find((s) => s.uid === uid);
+  if (!sol || sol.carril === nuevoCarril || sol.turnosDormido > 0) return false;
+
+  jugador.horas -= REGLAS.costeCambiarCarril;
+  // Si el soldado se mueve de carril, cualquier cobertura o escudo prestado regresa automáticamente
+  liberarCoberturasAlMover(estado, jugador, sol);
+  const anterior = sol.carril;
+  sol.carril = nuevoCarril;
+  sol.animacion = 'entra';
+  emitirCambio(estado, sol, `${nombreCarril(nuevoCarril)}`, 'cubre');
+  registrar(
+    estado,
+    `${jugador.nombre}: ${sol.nombrePropio ?? nombreCarta(sol.id, NATURALEZA_LIDER[jugador.lider])} se mueve del carril ${nombreCarril(anterior)} a ${nombreCarril(nuevoCarril)} (-${REGLAS.costeCambiarCarril}h).`
+  );
+  // Si ya estaba en territorio enemigo, una torre enemiga en el nuevo carril dispara automáticamente
+  if (sol.avanzado) {
+    dispararTorreEnCarril(estado, rivalDe(estado, jugador), nuevoCarril, sol.uid);
+  }
+  return true;
+}
+
+/** Hace cruzar el puente a un soldado hacia territorio rival (o regresar). Cuesta 1h. */
+export function cruzarPuenteUnidad(
+  estado: EstadoPartida,
+  jugador: EstadoJugador,
+  uid: string
+): boolean {
+  if (estado.subfase !== 'JUGANDO' || jugador.horas < REGLAS.costeCruzarPuente) return false;
+  const sol = jugador.soldados.find((s) => s.uid === uid);
+  if (!sol || sol.turnosDormido > 0) return false;
+
+  jugador.horas -= REGLAS.costeCruzarPuente;
+  // Al cruzar o regresar por el puente, cualquier cobertura o escudo prestado vuelve automáticamente
+  liberarCoberturasAlMover(estado, jugador, sol);
+  sol.avanzado = !sol.avanzado;
+  sol.animacion = 'entra';
+  const nom = sol.nombrePropio ?? nombreCarta(sol.id, NATURALEZA_LIDER[jugador.lider]);
+  if (sol.avanzado) {
+    emitirCambio(estado, sol, '¡Cruza puente!', 'atq');
+    registrar(estado, `${jugador.nombre}: ${nom} cruza el puente en ${nombreCarril(sol.carril)} (-${REGLAS.costeCruzarPuente}h).`);
+    // La torre enemiga de ese carril dispara automáticamente (sin coste)
+    dispararTorreEnCarril(estado, rivalDe(estado, jugador), sol.carril, sol.uid);
+  } else {
+    emitirCambio(estado, sol, 'Retirada', 'escudo');
+    registrar(estado, `${jugador.nombre}: ${nom} regresa a su lado del puente (-${REGLAS.costeCruzarPuente}h).`);
+  }
+  return true;
+}
+
+/**
+ * Si el defensor tiene una Torre operativa en el carril indicado, dispara automáticamente
+ * 1 de daño (sin coste) al primer enemigo avanzado en ese carril (o al UID indicado).
+ */
+export function dispararTorreEnCarril(
+  estado: EstadoPartida,
+  defensor: EstadoJugador,
+  carril: Carril,
+  soloUid?: string
+): boolean {
+  const torre = defensor.defensas.find(
+    (d) => d.id === 'torre' && d.pv > 0 && d.carril === carril
+  );
+  if (!torre) return false;
+
+  const atacante = rivalDe(estado, defensor);
+  const objetivo = soloUid
+    ? atacante.soldados.find((s) => s.uid === soloUid && s.avanzado && s.carril === carril)
+    : atacante.soldados.find((s) => s.avanzado && s.carril === carril);
+  if (!objetivo) return false;
+
+  const danio = REGLAS.danioTorreAuto;
+  herirUnidad(estado, atacante, objetivo, danio);
+  estado.contadorUid += 1;
+  estado.ataqueDirecto = {
+    uid: estado.contadorUid,
+    atacanteId: 'torre',
+    atacanteUid: torre.uid,
+    defensorIndice: atacante.indice,
+    objetivoUid: objetivo.uid,
+    esRival: defensor.indice === 1,
+    danio,
+    esMuerte: objetivo.pv <= 0,
+    esProyectil: true,
+    esTorreAuto: true,
+  };
+  registrar(
+    estado,
+    `Torre de ${defensor.nombre} (${nombreCarril(carril)}) dispara automáticamente ${danio} de daño a ${objetivo.nombrePropio ?? nombreCarta(objetivo.id, NATURALEZA_LIDER[atacante.lider])}.`
+  );
+  return true;
+}
+
+/** Dispara todas las torres operativas de un jugador al inicio de su turno. */
+export function dispararTorresAutomaticas(
+  estado: EstadoPartida,
+  defensor: EstadoJugador
+): void {
+  if (estado.subfase !== 'JUGANDO') return;
+  const carriles: Carril[] = [0, 1, 2];
+  for (const c of carriles) {
+    dispararTorreEnCarril(estado, defensor, c);
+  }
+}
+
+/** Encuentra el Guardián que actualmente está haciendo cobertura total delante de una unidad (mismo carril). */
 export function obtenerProtectorDe(
   jugador: EstadoJugador,
   uidCubierta: string
@@ -18,7 +190,40 @@ export function obtenerProtectorDe(
   return jugador.soldados.find((s) => s.cubriendoUid === uidCubierta) ?? null;
 }
 
-/** Quita el bono de +2 PV del Guardián cuando deja de cubrir a un aliado. */
+/** Encuentra el Guardián que le prestó su escudo a un aliado adyacente. */
+export function obtenerPrestadorDe(
+  jugador: EstadoJugador,
+  uidCubierta: string
+): UnidadEnMesa | null {
+  return jugador.soldados.find((s) => s.prestandoEscudoUid === uidCubierta) ?? null;
+}
+
+/** Determina si un Guardián puede cubrir en su mismo carril ('total') o prestar su escudo al carril adyacente ('prestado'). */
+export function tipoCoberturaPermitida(
+  protector: UnidadEnMesa,
+  cubierta: UnidadEnMesa
+): 'total' | 'prestado' | null {
+  if (
+    protector.id !== 'guardian' ||
+    protector.turnosDormido > 0 ||
+    protector.uid === cubierta.uid
+  ) {
+    return null;
+  }
+  // Deben estar a la misma altura (ambos en territorio propio o ambos habiendo cruzado el puente)
+  if (Boolean(protector.avanzado) !== Boolean(cubierta.avanzado)) {
+    return null;
+  }
+  // Evita ciclos mutuos A->B y B->A
+  if (cubierta.cubriendoUid === protector.uid || cubierta.prestandoEscudoUid === protector.uid) {
+    return null;
+  }
+  if (protector.carril === cubierta.carril) return 'total';
+  if (Math.abs(protector.carril - cubierta.carril) === 1) return 'prestado';
+  return null;
+}
+
+/** Quita el bono de +2 PV del Guardián cuando deja de cubrir en cobertura total. */
 export function quitarBonoCoberturaGuardian(protector: UnidadEnMesa): void {
   if (!protector.cubriendoUid) return;
   protector.cubriendoUid = undefined;
@@ -27,7 +232,47 @@ export function quitarBonoCoberturaGuardian(protector: UnidadEnMesa): void {
   }
 }
 
-/** Indica si solo los Guardianes pueden colocarse delante de otro soldado aliado para cubrirlo. */
+/** Devuelve el escudo prestado (3 PV de absorción máx.) desde el aliado adyacente al Guardián. */
+export function devolverEscudoPrestado(jugador: EstadoJugador, protector: UnidadEnMesa): void {
+  if (!protector.prestandoEscudoUid) return;
+  const aliado = jugador.soldados.find((s) => s.uid === protector.prestandoEscudoUid);
+  if (aliado && aliado.escudoPrestadoDeUid === protector.uid) {
+    aliado.escudoPrestado = 0;
+    aliado.escudoPrestadoDeUid = undefined;
+  }
+  protector.prestandoEscudoUid = undefined;
+}
+
+/** Libera cualquier cobertura o préstamo de escudo cuando un Guardián o su aliado se mueven. */
+function liberarCoberturasAlMover(
+  estado: EstadoPartida,
+  jugador: EstadoJugador,
+  sol: UnidadEnMesa
+): void {
+  if (sol.cubriendoUid) {
+    quitarBonoCoberturaGuardian(sol);
+  }
+  if (sol.prestandoEscudoUid) {
+    devolverEscudoPrestado(jugador, sol);
+    registrar(estado, `${jugador.nombre}: el escudo prestado regresa al Guardián al moverse.`);
+  }
+  if (sol.escudoPrestadoDeUid) {
+    const prestador = jugador.soldados.find((s) => s.uid === sol.escudoPrestadoDeUid);
+    if (prestador) {
+      devolverEscudoPrestado(jugador, prestador);
+      registrar(estado, `${jugador.nombre}: el escudo prestado regresa al Guardián porque el aliado se movió.`);
+    } else {
+      sol.escudoPrestado = 0;
+      sol.escudoPrestadoDeUid = undefined;
+    }
+  }
+  const protectorTotal = obtenerProtectorDe(jugador, sol.uid);
+  if (protectorTotal) {
+    quitarBonoCoberturaGuardian(protectorTotal);
+  }
+}
+
+/** Indica si un Guardián puede cubrir (mismo carril = total) o prestar escudo (carril adyacente = 3). */
 export function puedeCubrir(
   estado: EstadoPartida,
   jugador: EstadoJugador,
@@ -37,18 +282,25 @@ export function puedeCubrir(
   if (estado.subfase !== 'JUGANDO' || uidProtector === uidCubierta) return false;
   const protector = jugador.soldados.find((s) => s.uid === uidProtector);
   const cubierta = jugador.soldados.find((s) => s.uid === uidCubierta);
-  if (!protector || !cubierta || protector.id !== 'guardian' || protector.turnosDormido > 0) {
-    return false;
+  if (!protector || !cubierta) return false;
+
+  const tipo = tipoCoberturaPermitida(protector, cubierta);
+  if (!tipo) return false;
+
+  if (tipo === 'total') {
+    const otroProtector = obtenerProtectorDe(jugador, uidCubierta);
+    if (otroProtector && otroProtector.uid !== protector.uid) return false;
+  } else {
+    const otroPrestador = obtenerPrestadorDe(jugador, uidCubierta);
+    if (otroPrestador && otroPrestador.uid !== protector.uid) return false;
   }
-  // Evita ciclos mutuos A->B y B->A.
-  if (cubierta.cubriendoUid === protector.uid) return false;
-  // Si la unidad objetivo ya tiene otro protector distinto, no se apilan dos.
-  const otroProtector = obtenerProtectorDe(jugador, uidCubierta);
-  if (otroProtector && otroProtector.uid !== protector.uid) return false;
   return true;
 }
 
-/** Coloca un Guardián delante de un aliado para absorber todo su daño (pasa de 4 a 6 PV). */
+/**
+ * Coloca un Guardián delante de un aliado del mismo carril (6 PV, absorción total, no ataca)
+ * o le presta su escudo a un aliado del carril adyacente (3 de protección, el Guardián queda indefenso y sí puede atacar).
+ */
 export function cubrirUnidadAliada(
   estado: EstadoPartida,
   jugador: EstadoJugador,
@@ -58,55 +310,104 @@ export function cubrirUnidadAliada(
   if (!puedeCubrir(estado, jugador, uidProtector, uidCubierta)) return false;
   const protector = jugador.soldados.find((s) => s.uid === uidProtector)!;
   const cubierta = jugador.soldados.find((s) => s.uid === uidCubierta)!;
+  const tipo = tipoCoberturaPermitida(protector, cubierta);
+  if (!tipo) return false;
 
-  const yaEstabaCubriendo = Boolean(protector.cubriendoUid);
-  protector.cubriendoUid = cubierta.uid;
-  if (!yaEstabaCubriendo) {
-    protector.pv += REGLAS.bonoGuardianCubriendo;
-  }
-  protector.animacion = 'cubre';
-  emitirCambio(
-    estado,
-    protector,
-    yaEstabaCubriendo ? 'Cubre' : `+${REGLAS.bonoGuardianCubriendo} PV · Cubre`,
-    'cubre'
-  );
   const nat = NATURALEZA_LIDER[jugador.lider];
+
+  if (tipo === 'total') {
+    // Si estaba prestando escudo en otro carril, primero lo recupera
+    if (protector.prestandoEscudoUid) {
+      devolverEscudoPrestado(jugador, protector);
+    }
+    const yaEstabaCubriendo = Boolean(protector.cubriendoUid);
+    protector.cubriendoUid = cubierta.uid;
+    if (!yaEstabaCubriendo) {
+      protector.pv += REGLAS.bonoGuardianCubriendo;
+    }
+    protector.animacion = 'cubre';
+    emitirCambio(
+      estado,
+      protector,
+      yaEstabaCubriendo ? 'Cubre' : `+${REGLAS.bonoGuardianCubriendo} PV · Cubre`,
+      'cubre'
+    );
+    registrar(
+      estado,
+      `${jugador.nombre}: Guardián cubre en el mismo carril a ${nombreCarta(cubierta.id, nat)} (${protector.pv} PV, no puede atacar).`
+    );
+    return true;
+  }
+
+  // Modo 'prestado': carril adyacente a la misma altura (presta 3 de absorción, sí puede atacar sin escudo)
+  if (protector.cubriendoUid) {
+    quitarBonoCoberturaGuardian(protector);
+  }
+  if (protector.prestandoEscudoUid) {
+    devolverEscudoPrestado(jugador, protector);
+  }
+  protector.prestandoEscudoUid = cubierta.uid;
+  cubierta.escudoPrestado = REGLAS.escudoPrestadoGuardian;
+  cubierta.escudoPrestadoDeUid = protector.uid;
+  protector.animacion = 'cubre';
+  cubierta.animacion = 'buff';
+  emitirCambio(estado, cubierta, `Escudo +${REGLAS.escudoPrestadoGuardian}`, 'escudo');
+  emitirCambio(estado, protector, 'Sin escudo', 'cubre');
   registrar(
     estado,
-    `${jugador.nombre}: Guardián cubre a ${nombreCarta(cubierta.id, nat)} (${protector.pv} PV).`
+    `${jugador.nombre}: Guardián presta su escudo al carril adyacente (${nombreCarta(cubierta.id, nat)} recibe ${REGLAS.escudoPrestadoGuardian} de protección; Guardián puede atacar sin escudo).`
   );
   return true;
 }
 
-/** Retira la posición de cobertura del Guardián (pierde los +2 PV de guardia). */
+/** Retira la cobertura total del Guardián o devuelve libremente (0h) el escudo prestado. */
 export function dejarDeCubrir(
   estado: EstadoPartida,
   jugador: EstadoJugador,
   uidProtector: string
 ): boolean {
   const protector = jugador.soldados.find((s) => s.uid === uidProtector);
-  if (!protector || !protector.cubriendoUid) return false;
-  quitarBonoCoberturaGuardian(protector);
-  protector.animacion = 'entra';
-  emitirCambio(estado, protector, `-${REGLAS.bonoGuardianCubriendo} PV`, 'danio');
-  registrar(
-    estado,
-    `${jugador.nombre}: Guardián deja de cubrir (${protector.pv} PV).`
-  );
-  return true;
+  if (!protector) return false;
+  if (protector.cubriendoUid) {
+    quitarBonoCoberturaGuardian(protector);
+    protector.animacion = 'entra';
+    emitirCambio(estado, protector, `-${REGLAS.bonoGuardianCubriendo} PV`, 'danio');
+    registrar(
+      estado,
+      `${jugador.nombre}: Guardián deja de cubrir (${protector.pv} PV, ya puede atacar).`
+    );
+    return true;
+  }
+  if (protector.prestandoEscudoUid) {
+    devolverEscudoPrestado(jugador, protector);
+    protector.animacion = 'entra';
+    emitirCambio(estado, protector, 'Escudo vuelve', 'escudo');
+    registrar(
+      estado,
+      `${jugador.nombre}: el escudo prestado regresa libremente al Guardián.`
+    );
+    return true;
+  }
+  return false;
 }
 
-/** Limpia referencias de cobertura apuntando a una unidad que salió del campo. */
+/** Limpia referencias de cobertura total y escudos prestados hacia/desde una unidad que salió del campo. */
 export function limpiarCoberturasHacia(jugador: EstadoJugador, uid: string): void {
   for (const s of jugador.soldados) {
     if (s.cubriendoUid === uid) {
       quitarBonoCoberturaGuardian(s);
     }
+    if (s.prestandoEscudoUid === uid) {
+      s.prestandoEscudoUid = undefined;
+    }
+    if (s.escudoPrestadoDeUid === uid) {
+      s.escudoPrestado = 0;
+      s.escudoPrestadoDeUid = undefined;
+    }
   }
 }
 
-/** Indica si dos Arqueros aliados pueden superponerse para formar Arqueros gemelos (6 daño). */
+/** Indica si dos Arqueros aliados pueden fusionarse para formar Arqueros gemelos (mismo carril o carril adyacente a igual altura). */
 export function puedeUnirArqueros(
   estado: EstadoPartida,
   jugador: EstadoJugador,
@@ -120,6 +421,8 @@ export function puedeUnirArqueros(
   if (a.id !== 'lancero' || b.id !== 'lancero') return false;
   if (a.arquerosGemelos || b.arquerosGemelos) return false;
   if (a.turnosDormido > 0 || b.turnosDormido > 0) return false;
+  if (Math.abs(a.carril - b.carril) > 1) return false;
+  if (Boolean(a.avanzado) !== Boolean(b.avanzado)) return false;
   return true;
 }
 
@@ -200,7 +503,7 @@ export function calcularDanioAUnidad(
   }
 
   const esSoldadoObjetivo = defensorJugador.soldados.some((s) => s.uid === objetivo.uid);
-  if (esSoldadoObjetivo && !sinDefensasOperativas(defensorJugador)) {
+  if (esSoldadoObjetivo && !sinDefensaEnCarril(defensorJugador, objetivo.carril)) {
     danio -= REGLAS.reduccionConDefensa;
   }
 
@@ -226,6 +529,25 @@ export function herirUnidad(
     objetivo.mantoTrascender -= absorbido;
     restante -= absorbido;
     registrar(estado, `El escudo de Trascender absorbe ${absorbido}.`);
+  }
+
+  // Escudo prestado por un Guardián del carril adyacente (hasta 3 puntos)
+  if ((objetivo.escudoPrestado ?? 0) > 0 && restante > 0) {
+    const actual = objetivo.escudoPrestado ?? 0;
+    const absorbido = Math.min(restante, actual);
+    objetivo.escudoPrestado = actual - absorbido;
+    restante -= absorbido;
+    registrar(estado, `El escudo prestado del Guardián absorbe ${absorbido} de daño.`);
+    if (objetivo.escudoPrestado <= 0) {
+      const prestador = dueno.soldados.find((s) => s.uid === objetivo.escudoPrestadoDeUid);
+      if (prestador) {
+        prestador.prestandoEscudoUid = undefined;
+      }
+      objetivo.escudoPrestado = 0;
+      objetivo.escudoPrestadoDeUid = undefined;
+      emitirCambio(estado, objetivo, 'Escudo roto', 'cubre');
+      registrar(estado, `El escudo prestado se agota y el Guardián vuelve a quedar libre.`);
+    }
   }
 
   if (objetivo.escudo > 0 && restante > 0) {
@@ -266,7 +588,7 @@ export function herirUnidad(
   }
 }
 
-/** Indica si un soldado puede declarar un ataque ahora mismo. */
+/** Indica si un soldado puede declarar un ataque ahora mismo. Un Guardián en cobertura total no puede atacar; si solo presta su escudo al carril adyacente, sí puede. */
 export function puedeAtacar(
   estado: EstadoPartida,
   jugador: EstadoJugador,
@@ -276,6 +598,7 @@ export function puedeAtacar(
     estado.subfase === 'JUGANDO' &&
     !soldado.atacoEstaRonda &&
     soldado.turnosDormido === 0 &&
+    !soldado.cubriendoUid &&
     jugador.horas >= REGLAS.costeAtacar
   );
 }
@@ -294,14 +617,16 @@ export function ejecutarAtaque(
   const usoAries =
     atacanteJugador.talismanActivo === 'Aries' && !atacanteJugador.primerAtaqueAriesUsado;
 
+  if (!puedeAtacarObjetivoPorCarril(soldado, defensorJugador, uidObjetivo)) {
+    return false;
+  }
+
   if (uidObjetivo === null) {
-    if (!sinDefensasOperativas(defensorJugador)) return false;
 
     const danio = ataqueEfectivoDe(estado, atacanteJugador, soldado, true);
     atacanteJugador.horas -= REGLAS.costeAtacar;
     soldado.atacoEstaRonda = true;
     soldado.bonusAtaque = 0;
-    quitarBonoCoberturaGuardian(soldado);
     soldado.animacion = 'ataca';
     if (usoAries) atacanteJugador.primerAtaqueAriesUsado = true;
 
@@ -316,6 +641,12 @@ export function ejecutarAtaque(
       esRival: atacanteJugador.indice === 1,
       danio,
       esMuerte: defensorJugador.pv <= 0,
+      esProyectil:
+        soldado.id === 'lancero' ||
+        soldado.id === 'helia' ||
+        soldado.id === 'brisol' ||
+        soldado.id === 'nyra' ||
+        soldado.id === 'lunet',
     };
     emitirVisual(estado, {
       tipo: 'interaccion',
@@ -356,7 +687,6 @@ export function ejecutarAtaque(
   atacanteJugador.horas -= REGLAS.costeAtacar;
   soldado.atacoEstaRonda = true;
   soldado.bonusAtaque = 0;
-  quitarBonoCoberturaGuardian(soldado);
   soldado.animacion = 'ataca';
   if (usoAries) atacanteJugador.primerAtaqueAriesUsado = true;
 
@@ -385,6 +715,12 @@ export function ejecutarAtaque(
     esRival: atacanteJugador.indice === 1,
     danio,
     esMuerte: objetivo.pv <= 0,
+    esProyectil:
+      soldado.id === 'lancero' ||
+      soldado.id === 'helia' ||
+      soldado.id === 'brisol' ||
+      soldado.id === 'nyra' ||
+      soldado.id === 'lunet',
   };
   emitirVisual(estado, {
     tipo: 'interaccion',
@@ -406,22 +742,13 @@ export function ejecutarAtaque(
 
 /** Calcula el daño de una flecha dividida (3 base) de Arqueros gemelos sobre un objetivo. */
 function calcularDanioFlechaDividida(
-  estado: EstadoPartida,
-  atacanteJugador: EstadoJugador,
-  defensorJugador: EstadoJugador,
+  _estado: EstadoPartida,
+  _atacanteJugador: EstadoJugador,
+  _defensorJugador: EstadoJugador,
   objetivo: UnidadEnMesa
 ): number {
   if (objetivo.inmune) return 0;
-  let danio = REGLAS.danioArquerosGemelosDividido - bonoFaseDeLider(estado, defensorJugador);
-  const esDefensa = defensorJugador.defensas.some((d) => d.uid === objetivo.uid);
-  if (esDefensa) {
-    danio -= REGLAS.penalizacionNoEnanoVsDefensa;
-  }
-  const esSoldado = defensorJugador.soldados.some((s) => s.uid === objetivo.uid);
-  if (esSoldado && !sinDefensasOperativas(defensorJugador)) {
-    danio -= REGLAS.reduccionConDefensa;
-  }
-  return Math.max(0, danio);
+  return REGLAS.danioArquerosGemelosDividido;
 }
 
 /**
@@ -444,7 +771,7 @@ export function ejecutarAtaqueDivididoGemelos(
 
   const resolverObj = (uid: string | null): UnidadEnMesa | 'castillo' | null => {
     if (uid === null) {
-      return sinDefensasOperativas(defensorJugador) ? 'castillo' : null;
+      return puedeAtacarObjetivoPorCarril(soldado, defensorJugador, null) ? 'castillo' : null;
     }
     const orig =
       defensorJugador.soldados.find((s) => s.uid === uid) ??
@@ -484,10 +811,14 @@ export function ejecutarAtaqueDivididoGemelos(
     atacanteId: soldado.id,
     atacanteUid: soldado.uid,
     defensorIndice: defensorJugador.indice,
-    objetivoUid: r2.uid,
+    objetivoUid: r1.uid,
+    objetivoSecundarioUid: r2.uid,
     esRival: atacanteJugador.indice === 1,
-    danio: r2.danio,
-    esMuerte: r2.esMuerte,
+    danio: r1.danio,
+    danioSecundario: r2.danio,
+    esMuerte: r1.esMuerte || r2.esMuerte,
+    esGemelosDividido: true,
+    esProyectil: true,
   };
   registrar(
     estado,

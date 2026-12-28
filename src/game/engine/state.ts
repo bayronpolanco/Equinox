@@ -1,8 +1,9 @@
 import { REGLAS } from '../config';
-import { CARTAS, NATURALEZA_LIDER } from '../data/cards';
+import { CARTAS, NATURALEZA_LIDER, asignarNombrePropio } from '../data/cards';
 import { EDIFICIOS_PUEBLO } from '../data/pueblo';
 import { NOMBRES_TALISMANES } from '../data/talismans';
 import {
+  Carril,
   ClaveJoya,
   EstadoJugador,
   EstadoPartida,
@@ -55,9 +56,10 @@ export function limpiarAnimaciones(estado: EstadoPartida): void {
   }
 }
 
-/** Añade un mensaje al inicio del registro (más reciente primero). */
+/** Añade un mensaje al inicio del registro (más reciente primero) y avanza turnoSeq. */
 export function registrar(estado: EstadoPartida, mensaje: string): void {
   estado.registro.unshift(mensaje);
+  estado.turnoSeq += 1;
   if (estado.registro.length > 80) {
     estado.registro.length = 80;
   }
@@ -146,9 +148,27 @@ export function sinDefensasOperativas(jugador: EstadoJugador): boolean {
   return !jugador.defensas.some((d) => d.pv > 0);
 }
 
-/** Cartas que exceden el límite máximo de mano (8). */
+/** Cartas que exceden el límite máximo de mano. */
 export function cartasSobrantes(jugador: EstadoJugador): number {
   return Math.max(0, jugador.mano.length - REGLAS.manoMaxima);
+}
+
+/** Cuenta cuántas cartas de bonificación (ataque/protección) tiene un jugador en mano. */
+export function contarBonosEnMano(jugador: EstadoJugador): number {
+  let total = 0;
+  for (const id of jugador.mano) {
+    if (id === 'aumento' || id === 'proteccion') total += 1;
+  }
+  return total;
+}
+
+/** Agrega una carta de bonificación (aumento/proteccion) si no supera el límite de mano (4). */
+export function agregarBonoSiCabe(jugador: EstadoJugador, id: IdCarta): boolean {
+  if (id === 'aumento' || id === 'proteccion') {
+    if (contarBonosEnMano(jugador) >= REGLAS.maxBonosEnMano) return false;
+  }
+  jugador.mano.push(id);
+  return true;
 }
 
 /** Talismanes aún no gastados en esta partida. */
@@ -178,12 +198,37 @@ export function robarCarta(jugador: EstadoJugador): IdCarta | null {
   return carta;
 }
 
+/** Elige el carril con menos unidades del mismo tipo para mantener formación equilibrada. */
+export function elegirCarrilLibre(
+  jugador: EstadoJugador,
+  esDefensa: boolean,
+  preferido?: Carril
+): Carril {
+  if (preferido !== undefined) return preferido;
+  const lista = esDefensa ? jugador.defensas : jugador.soldados;
+  const conteos: [number, number, number] = [0, 0, 0];
+  for (const u of lista) {
+    conteos[u.carril] += 1;
+  }
+  // Preferir centro primero si todos están empatados
+  const orden: Carril[] = [1, 0, 2];
+  let mejor: Carril = 1;
+  let min = Infinity;
+  for (const c of orden) {
+    if (conteos[c] < min) {
+      min = conteos[c];
+      mejor = c;
+    }
+  }
+  return mejor;
+}
+
 /** Crea una instancia nueva de unidad lista para entrar en mesa. */
 export function crearUnidad(
   estado: EstadoPartida,
   jugador: EstadoJugador,
   id: IdCarta,
-  opciones?: { pv?: number; animacion?: 'entra' | null }
+  opciones?: { pv?: number; animacion?: 'entra' | null; carril?: Carril }
 ): UnidadEnMesa {
   const def = CARTAS[id];
   const basePv = def.pv ?? 1;
@@ -194,9 +239,19 @@ export function crearUnidad(
         ? REGLAS.bonoLeoPvSoldado
         : 0;
 
+  const nat = NATURALEZA_LIDER[jugador.lider];
+  const usados = new Set<string>(
+    [...jugador.soldados, ...jugador.defensas]
+      .map((u) => u.nombrePropio)
+      .filter((n): n is string => Boolean(n))
+  );
+  const nombrePropio = asignarNombrePropio(id, nat, usados);
+  const carril = elegirCarrilLibre(jugador, def.tipo === 'defensa', opciones?.carril);
+
   return {
     uid: generarUid(estado, id),
     id,
+    nombrePropio,
     pv: opciones?.pv ?? basePv + bonoPasivo,
     pvMaxBase: basePv,
     bonusAtaque: 0,
@@ -206,6 +261,8 @@ export function crearUnidad(
     turnosDormido: 0,
     trasciende: false,
     inmune: false,
+    carril,
+    avanzado: false,
     animacion: opciones?.animacion ?? 'entra',
   };
 }
@@ -226,17 +283,28 @@ export function tomarCartaDelMazo(jugador: EstadoJugador, id: IdCarta): boolean 
   return true;
 }
 
-/** Crea el estado inicial completo de una nueva partida. */
-export function crearNuevaPartida(liderHumano: NombreLider): EstadoPartida {
+/** Crea el estado inicial completo de una nueva partida (permite mazo personalizado de 30 cartas). */
+export function crearNuevaPartida(
+  liderHumano: NombreLider,
+  mazoPersonalizado?: IdCarta[]
+): EstadoPartida {
   const liderRival: NombreLider = liderHumano === 'Kopos' ? 'Neevas' : 'Kopos';
 
-  const crearJugador = (indice: 0 | 1, nombre: string, lider: NombreLider): EstadoJugador => ({
+  const crearJugador = (
+    indice: 0 | 1,
+    nombre: string,
+    lider: NombreLider,
+    mazoCustom?: IdCarta[]
+  ): EstadoJugador => ({
     indice,
     nombre,
     lider,
     pv: REGLAS.pvPuebloInicial,
     horas: 0,
-    mazo: crearMazo(NATURALEZA_LIDER[lider]),
+    mazo:
+      mazoCustom && mazoCustom.length === REGLAS.tamanoMazo
+        ? mezclar(mazoCustom)
+        : crearMazo(NATURALEZA_LIDER[lider]),
     mano: [],
     soldados: [],
     defensas: [],
@@ -257,7 +325,7 @@ export function crearNuevaPartida(liderHumano: NombreLider): EstadoPartida {
   const primeroEnFase: 0 | 1 = Math.random() < 0.5 ? 0 : 1;
   const estado: EstadoPartida = {
     jugadores: [
-      crearJugador(0, 'Tú', liderHumano),
+      crearJugador(0, 'Tú', liderHumano, mazoPersonalizado),
       crearJugador(1, 'Rival', liderRival),
     ],
     fase: 0,
@@ -272,18 +340,19 @@ export function crearNuevaPartida(liderHumano: NombreLider): EstadoPartida {
     ganador: null,
     registro: [],
     contadorUid: 0,
+    turnoSeq: 0,
     ultimaAccionVisual: null,
     ataqueDirecto: null,
   };
 
-  // Reparte 2 cartas al azar a cada jugador; la 3ra se elige del mazo.
+  // Reparte (manoInicial - 1) cartas jugables al azar a cada jugador; la última se elige del mazo.
   for (const jugador of estado.jugadores) {
     for (let i = 0; i < REGLAS.manoInicial - 1; i++) {
       robarCarta(jugador);
     }
   }
 
-  // La IA elige su 3ra carta priorizando equilibrar defensa menor/soldado.
+  // La IA elige su carta inicial extra priorizando equilibrar defensa menor/soldado.
   const rival = estado.jugadores[1];
   const tieneDefensa = rival.mano.includes('muralla') || rival.mano.includes('torre');
   const eleccionRival: IdCarta = tieneDefensa ? 'guardian' : 'torre';

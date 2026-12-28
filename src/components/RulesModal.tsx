@@ -64,16 +64,18 @@ export const RulesModal: React.FC<RulesModalProps> = ({ abierto, onCerrar }) => 
 
           <section>
             <h3 className="font-semibold text-[var(--eq-accent)] text-[15px] mb-1.5">
-              Cobertura de Guardián, Arqueros gemelos y categorías
+              Cobertura de Guardián, Hadas, Arqueros gemelos y categorías
             </h3>
             <p className="text-[var(--eq-text-muted)]">
               Solo los Guardianes pueden cubrir a un aliado: al cubrir obtienen 6 PV (4 PV si no
-              cubren) y absorben el golpe sin traspasar daño sobrante. Dos Arqueros despiertos
-              pueden unirse en Arqueros gemelos (6 de daño a un objetivo o 3+3 repartido entre 2
-              rivales). Ariete causa {REGLAS.danioArieteOperativa} de daño sin destruir defensas
-              activas, y destruye definitivamente defensas en 0 PV. Marcos de categoría: rojo para
-              Campeones (Orión), verde para Comunes (Arquero y Guardián), morado para Especiales
-              (Ariete, enanos y hadas) y azul para Defensas (Muralla y Torre).
+              cubren) y absorben el golpe sin traspasar daño sobrante. Las Hadas (Mia, Lua, Midna y
+              Nina) entran al campo (1 ATQ / 2 PV) y reparten 2 de daño entre hasta 2 rivales
+              (1+1). Dos Arqueros despiertos pueden unirse en Arqueros gemelos (6 de daño a un
+              objetivo o 3+3 repartido entre 2 rivales). Kragor (Ariete) causa{' '}
+              {REGLAS.danioArieteOperativa} de daño sin destruir defensas activas, y destruye
+              definitivamente defensas en 0 PV. Antes de jugar puedes armar tu mazo de{' '}
+              {REGLAS.tamanoMazo} cartas (con menos defensas por defecto) y alternar entre la arena
+              3D y 2D en cualquier momento.
             </p>
           </section>
 
