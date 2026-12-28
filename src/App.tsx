@@ -4,6 +4,7 @@ import {
   Moon,
   Volume2,
   Music,
+  Mic,
   VolumeX,
   BookOpen,
   RotateCcw,
@@ -61,6 +62,8 @@ import {
   puedeUsarAriete,
   puedeUsarHada,
   reproducirSonido,
+  reproducirQuejido,
+  reproducirZumbido,
   cambiarAmbiente,
   iniciarMusica,
   detenerMusica,
@@ -86,6 +89,7 @@ import { PlayerInfoBar } from './components/PlayerInfoBar';
 import { UnifiedArena, InspeccionCampo } from './components/UnifiedArena';
 import { ActionTray, PestanaBandeja } from './components/ActionTray';
 import { Atmosfera } from './components/Atmosfera';
+import { Narrador } from './components/Narrador';
 import { TitleScreen } from './components/TitleScreen';
 import { RulesModal } from './components/RulesModal';
 import { GameModals } from './components/GameModals';
@@ -103,6 +107,7 @@ const PREFS_DEFECTO: PreferenciasUsuario = {
   estilo: 'astrologico',
   sonidoActivo: true,
   musicaActiva: true,
+  narradorActivo: true,
 };
 
 const STATS_DEFECTO: EstadisticasLocales = {
@@ -487,22 +492,24 @@ export default function App() {
     };
   }, [prefs.musicaActiva]);
 
-  // Sacude la pantalla cuando alguien recibe un golpe.
-  const [temblor, setTemblor] = useState(false);
-  const firmaDanio = estado
-    ? estado.jugadores.map((j) => j.soldados.length + j.defensas.reduce((t, d) => t + d.pv, 0))
-    : null;
-  const danioPrevioRef = useRef<number[] | null>(null);
-  const claveDanio = firmaDanio?.join(',') ?? '';
+  // Cada ataque: zumbido, temblor de toda la pantalla, destello rojo y quejido.
+  const [golpe, setGolpe] = useState<number | null>(null);
+  const uidGolpe = estado?.ataqueDirecto?.uid;
   useEffect(() => {
-    const previo = danioPrevioRef.current;
-    danioPrevioRef.current = firmaDanio;
-    if (previo && firmaDanio && firmaDanio.some((v, i) => v < previo[i])) {
-      setTemblor(true);
-      const id = window.setTimeout(() => setTemblor(false), 450);
-      return () => window.clearTimeout(id);
-    }
-  }, [claveDanio]);
+    if (uidGolpe === undefined) return;
+    setGolpe(uidGolpe);
+    reproducirZumbido(prefs.sonidoActivo);
+    reproducirQuejido(prefs.sonidoActivo);
+    const raiz = document.getElementById('root');
+    raiz?.classList.remove('eq-zumbido');
+    void raiz?.offsetWidth;
+    raiz?.classList.add('eq-zumbido');
+    const id = window.setTimeout(() => {
+      raiz?.classList.remove('eq-zumbido');
+      setGolpe(null);
+    }, 600);
+    return () => window.clearTimeout(id);
+  }, [uidGolpe]);
 
   const alternarMusica = () => setPrefs((p) => ({ ...p, musicaActiva: !p.musicaActiva }));
 
@@ -801,6 +808,8 @@ export default function App() {
 
       <div className="eq-vineta" aria-hidden="true" />
       <Atmosfera tipo={diaActual ? 'brasas' : 'nieve'} />
+      {golpe !== null && <div key={golpe} className="eq-destello-golpe" aria-hidden="true" />}
+      <Narrador registro={estado.registro} voz={prefs.narradorActivo} />
 
       {/* Barra superior compacta */}
       <header className="relative z-10 flex items-center justify-between gap-4 px-4 md:px-6 py-2.5 border-b border-[var(--eq-border)] bg-[var(--eq-surface)] backdrop-blur-md">
@@ -828,6 +837,15 @@ export default function App() {
           >
             <BookOpen className="w-4 h-4" />
             <span className="hidden sm:inline">Reglas</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPrefs((p) => ({ ...p, narradorActivo: !p.narradorActivo }))}
+            className={`p-2 rounded-lg hover:bg-white/10 shrink-0 ${prefs.narradorActivo ? '' : 'opacity-40'}`}
+            aria-label={prefs.narradorActivo ? 'Callar la voz del narrador' : 'Activar la voz del narrador'}
+            title={prefs.narradorActivo ? 'Callar la voz del narrador' : 'Activar la voz del narrador'}
+          >
+            <Mic className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -872,7 +890,7 @@ export default function App() {
       </header>
 
       {/* Mesa unificada estilo TFT: info rival arriba, arena a ancho completo con botones Atq/Def dentro del pueblo, info propia y espacio inferior para el botón fijo del pulgar derecho */}
-      <main className={`${temblor ? 'eq-temblor ' : ''}relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-2.5 md:px-5 pt-2 pb-20 flex flex-col gap-2 min-h-0`}>
+      <main className={`relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-1 md:px-5 pt-2 pb-20 flex flex-col gap-2 min-h-0`}>
         {/* Barra superior (extremo rival) */}
         <PlayerInfoBar
           estado={estado}

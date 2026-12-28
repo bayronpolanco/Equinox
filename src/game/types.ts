@@ -277,6 +277,7 @@ export interface PreferenciasUsuario {
   estilo: EstiloVisual;
   sonidoActivo: boolean;
   musicaActiva: boolean;
+  narradorActivo: boolean;
 }
 
 export interface EstadisticasLocales {

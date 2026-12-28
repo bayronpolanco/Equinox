@@ -158,7 +158,7 @@ export const CardView: React.FC<CardViewProps> = ({
     const viva = !inutilizada && (!unidad || unidad.turnosDormido === 0);
     const seed = (unidad?.uid ?? id).split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
     const idleDelay = `${(seed % 7) * 0.34}s`;
-    const clasesArena = `relative w-full h-full min-h-[84px] max-w-[106px] rounded-xl border-2 text-[var(--eq-card-text)] p-1 flex flex-col justify-between transition-transform duration-150 overflow-visible shadow-[0_7px_16px_rgba(0,0,0,0.52)] ${
+    const clasesArena = `relative w-full h-full min-h-[124px] max-w-[118px] rounded-xl border-2 text-[var(--eq-card-text)] p-0.5 pb-3.5 flex flex-col justify-between transition-transform duration-150 overflow-visible shadow-[0_7px_16px_rgba(0,0,0,0.52)] ${
       def.tipo === 'defensa' ? 'eq-arena-defensa' : 'eq-arena-unit'
     } ${estadoBorde} ${animClase} ${
       inutilizada ? 'opacity-55 border-dashed grayscale-[0.55]' : ''
@@ -173,7 +173,7 @@ export const CardView: React.FC<CardViewProps> = ({
         />
 
         <div
-          className={`eq-card-sheen relative w-full h-[56px] overflow-hidden border ${
+          className={`eq-card-sheen relative w-full h-[88px] overflow-hidden border ${
             def.tipo === 'defensa'
               ? 'rounded-md border-[#8fb2e6]/45'
               : def.id === 'resucitadora'

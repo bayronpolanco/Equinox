@@ -242,3 +242,47 @@ export function reproducirSonido(sonido: SonidoJuego, habilitado: boolean): void
     // Si el navegador bloquea el audio, ignoramos silenciosamente.
   }
 }
+
+/** Quejido sintetizado: una voz (diente de sierra) filtrada por los formantes de una «a». */
+export function reproducirQuejido(habilitado: boolean, grave = Math.random() < 0.5): void {
+  if (!habilitado) return;
+  const ctx = obtenerContexto();
+  const salida = obtenerSalida();
+  if (!ctx || !salida) return;
+  const t = ctx.currentTime + 0.08;
+  const base = (grave ? 130 : 230) * (0.9 + Math.random() * 0.2);
+  const duracion = 0.45 + Math.random() * 0.15;
+
+  const voz = ctx.createOscillator();
+  voz.type = 'sawtooth';
+  voz.frequency.setValueAtTime(base * 1.25, t);
+  voz.frequency.linearRampToValueAtTime(base * 1.4, t + 0.07);
+  voz.frequency.exponentialRampToValueAtTime(base * 0.6, t + duracion);
+
+  const envolvente = ctx.createGain();
+  envolvente.gain.setValueAtTime(0.0001, t);
+  envolvente.gain.exponentialRampToValueAtTime(0.5, t + 0.04);
+  envolvente.gain.exponentialRampToValueAtTime(0.0001, t + duracion);
+  envolvente.connect(salida);
+
+  [[750, 8, 1], [1200, 9, 0.6], [2600, 10, 0.25]].forEach(([frecuencia, q, nivel]) => {
+    const formante = ctx.createBiquadFilter();
+    formante.type = 'bandpass';
+    formante.frequency.value = frecuencia * (grave ? 0.9 : 1.1);
+    formante.Q.value = q;
+    const gain = ctx.createGain();
+    gain.gain.value = nivel;
+    voz.connect(formante).connect(gain).connect(envolvente);
+  });
+  voz.start(t);
+  voz.stop(t + duracion + 0.05);
+}
+
+/** Zumbido eléctrico que acompaña el temblor de toda la pantalla. */
+export function reproducirZumbido(habilitado: boolean): void {
+  if (!habilitado) return;
+  tono(55, 0.55, 'square', 0.07, 0, 50, 700);
+  tono(58, 0.55, 'sawtooth', 0.06, 0, 53, 900);
+  ruido(0.45, 180, 1, 0.05);
+  navigator.vibrate?.([90, 40, 140]);
+}

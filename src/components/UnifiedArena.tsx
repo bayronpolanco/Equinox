@@ -833,8 +833,8 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
         }}
         className={`${
           opciones?.superpuesta
-            ? 'absolute -top-3 -left-1.5 w-full max-w-[106px] z-20'
-            : `relative w-full max-w-[106px] ${inspeccionada ? 'z-40' : 'z-10'}`
+            ? 'absolute -top-3 -left-1.5 w-full max-w-[118px] z-20'
+            : `relative w-full max-w-[118px] ${inspeccionada ? 'z-40' : 'z-10'}`
         } ${opciones?.esCubierta ? 'scale-[0.92] translate-y-2 opacity-85' : ''} ${
           zamarreoKey === sol.uid ? 'eq-anim-zamarreo' : ''
         }`}
@@ -880,14 +880,14 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
   const renderFilaSoldados = (jugador: EstadoJugador) => {
     const esHumano = jugador.indice === 0;
     return (
-      <div className="grid grid-cols-5 gap-2 sm:gap-3 justify-items-center max-w-[600px] mx-auto w-full px-1">
+      <div className="grid grid-cols-5 gap-1 sm:gap-3 justify-items-center max-w-[660px] mx-auto w-full px-0.5">
         {Array.from({ length: REGLAS.maxSoldados }).map((_, idx) => {
           const sol = jugador.soldados[idx];
           if (!sol) {
             return (
               <div
                 key={`empty-sol-${jugador.indice}-${idx}`}
-                className="eq-arena-slot w-full max-w-[106px] h-[84px] rounded-xl flex items-center justify-center"
+                className="eq-arena-slot w-full max-w-[118px] h-[124px] rounded-xl flex items-center justify-center"
                 aria-hidden="true"
               >
                 <span className="text-[10px] opacity-30 font-display">✧</span>
@@ -914,7 +914,7 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
                     ? `${nombreCarta(sol.id, nat)} está cubriendo a un aliado. Pulsa para volver a su casilla.`
                     : `${nombreCarta(sol.id, nat)} está cubriendo a un aliado.`
                 }
-                className="eq-arena-slot w-full max-w-[106px] h-[84px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] text-[#b8dcff]/85 border-[#9fd0ff]/55 cursor-pointer disabled:cursor-default"
+                className="eq-arena-slot w-full max-w-[118px] h-[124px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] text-[#b8dcff]/85 border-[#9fd0ff]/55 cursor-pointer disabled:cursor-default"
               >
                 <ShieldCheck className="w-4 h-4 text-[#9fd0ff]" />
                 <span className="font-semibold leading-none">Cubriendo</span>
@@ -937,7 +937,7 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
             return (
               <div
                 key={`stack-${sol.uid}`}
-                className={`relative w-full max-w-[106px] h-[84px] ${
+                className={`relative w-full max-w-[118px] h-[124px] ${
                   protectorInspeccionado || cubiertaInspeccionada ? 'z-40' : 'z-10'
                 }`}
               >
@@ -959,14 +959,14 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
   const renderFilaDefensas = (jugador: EstadoJugador) => {
     const esHumano = jugador.indice === 0;
     return (
-      <div className="grid grid-cols-3 gap-2 sm:gap-3 justify-items-center max-w-[380px] mx-auto w-full px-1">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-3 justify-items-center max-w-[400px] mx-auto w-full px-0.5">
         {Array.from({ length: REGLAS.maxDefensas }).map((_, idx) => {
           const def = jugador.defensas[idx];
           if (!def) {
             return (
               <div
                 key={`empty-def-${jugador.indice}-${idx}`}
-                className="eq-arena-slot eq-arena-slot-def w-full max-w-[106px] h-[78px] rounded-xl flex items-center justify-center"
+                className="eq-arena-slot eq-arena-slot-def w-full max-w-[118px] h-[124px] rounded-xl flex items-center justify-center"
                 aria-hidden="true"
               >
                 <span className="text-[10px] opacity-30 font-medium">Def</span>
@@ -1022,7 +1022,7 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
                   onAtacarPorArrastre(unitRaw, def.uid);
                 }
               }}
-              className={`relative w-full max-w-[106px] ${inspeccionada ? 'z-40' : 'z-10'} ${
+              className={`relative w-full max-w-[118px] ${inspeccionada ? 'z-40' : 'z-10'} ${
                 zamarreoKey === def.uid ? 'eq-anim-zamarreo' : ''
               }`}
             >
@@ -1416,7 +1416,7 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
     <section
       ref={arenaRef}
       aria-label="Campo de batalla unificado"
-      className={`relative w-full rounded-2xl flex flex-col justify-between min-h-[490px] sm:min-h-[530px] transition-shadow ${
+      className={`relative w-full rounded-2xl flex flex-col justify-between min-h-[640px] transition-shadow ${
         dia ? 'eq-arena-solar' : 'eq-arena-lunar'
       } ${arenaDropActivo || arrastreMano ? 'ring-2 ring-[#ffe082] shadow-[0_0_28px_rgba(255,212,110,0.65)]' : ''}`}
       onDragOver={(e) => {
