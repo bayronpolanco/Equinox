@@ -1,0 +1,36 @@
+name: Ejecutable para Windows
+
+on:
+  push:
+    branches: [beta-development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+      - name: Preparar la aplicación de escritorio
+        shell: bash
+        run: |
+          mkdir -p desktop/app/src
+          cp -r dist/. desktop/app/
+          cp -r src/assets desktop/app/src/
+      - name: Crear el .exe
+        working-directory: desktop
+        run: |
+          npm install
+          npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EQUINOX-windows
+          path: desktop/dist/EQUINOX-beta.exe
+          if-no-files-found: error
