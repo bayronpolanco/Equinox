@@ -200,7 +200,7 @@ export function crearUnidad(
     pv: opciones?.pv ?? basePv + bonoPasivo,
     pvMaxBase: basePv,
     bonusAtaque: 0,
-    escudo: 0,
+    escudo: id === 'resucitadora' ? 2 : 0,
     mantoTrascender: 0,
     atacoEstaRonda: false,
     turnosDormido: 0,

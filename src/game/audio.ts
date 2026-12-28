@@ -157,11 +157,14 @@ export function reproducirSonido(sonido: SonidoJuego, habilitado: boolean): void
         break;
 
       case 'invocar':
-        // Acorde de arpa medieval en quinta + destello cósmico agudo
-        tono(293.66, 0.28, 'triangle', 0.048, 0, undefined, 1600);
-        tono(440, 0.3, 'triangle', 0.04, 0.05, undefined, 1900);
-        tono(880, 0.36, 'sine', 0.022, 0.09);
-        tono(1174.66, 0.32, 'sine', 0.014, 0.14);
+        // Portal cósmico: ascenso estelar, campanas de cristal y eco profundo
+        tono(110, 0.9, 'sine', 0.07, 0, 440);
+        tono(164.81, 0.9, 'triangle', 0.04, 0, 659.25, 1800);
+        ruido(0.7, 5200, 6, 0.03, 0.05, 'bandpass');
+        [1318.5, 1760, 2093, 2637, 3136].forEach((f, k) =>
+          tono(f, 0.7, 'sine', 0.018, 0.12 + k * 0.07, f * 1.01)
+        );
+        tono(55, 0.8, 'sine', 0.1, 0.3, 40);
         break;
 
       case 'ataque':
@@ -250,7 +253,7 @@ export function reproducirQuejido(habilitado: boolean, grave = Math.random() < 0
   const salida = obtenerSalida();
   if (!ctx || !salida) return;
   const t = ctx.currentTime + 0.08;
-  const base = (grave ? 130 : 230) * (0.9 + Math.random() * 0.2);
+  const base = (grave ? 78 : 108) * (0.9 + Math.random() * 0.2);
   const duracion = 0.45 + Math.random() * 0.15;
 
   const voz = ctx.createOscillator();
@@ -265,10 +268,10 @@ export function reproducirQuejido(habilitado: boolean, grave = Math.random() < 0
   envolvente.gain.exponentialRampToValueAtTime(0.0001, t + duracion);
   envolvente.connect(salida);
 
-  [[750, 8, 1], [1200, 9, 0.6], [2600, 10, 0.25]].forEach(([frecuencia, q, nivel]) => {
+  [[520, 6, 1], [850, 7, 0.6], [1900, 8, 0.1]].forEach(([frecuencia, q, nivel]) => {
     const formante = ctx.createBiquadFilter();
     formante.type = 'bandpass';
-    formante.frequency.value = frecuencia * (grave ? 0.9 : 1.1);
+    formante.frequency.value = frecuencia * (grave ? 0.85 : 1);
     formante.Q.value = q;
     const gain = ctx.createGain();
     gain.gain.value = nivel;

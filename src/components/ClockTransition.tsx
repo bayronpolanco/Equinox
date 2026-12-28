@@ -1,3 +1,4 @@
+import { SkipForward } from 'lucide-react';
 import React from 'react';
 
 export interface EstadoReloj {
@@ -285,12 +286,8 @@ export const EquinoxRadiance: React.FC<EquinoxRadianceProps> = ({ activo, onSalt
       </div>
 
       {onSaltar && (
-        <button
-          type="button"
-          onClick={onSaltar}
-          className="relative z-20 mt-8 px-4 py-1.5 rounded-full border border-[#2b1a07]/45 bg-white/55 hover:bg-white/80 text-[#261504] text-[12px] font-bold tracking-wide backdrop-blur-sm transition-colors cursor-pointer"
-        >
-          Saltar animación
+        <button type="button" onClick={onSaltar} aria-label="Saltar animación" className="eq-saltar">
+          <SkipForward className="w-4 h-4" />
         </button>
       )}
     </div>

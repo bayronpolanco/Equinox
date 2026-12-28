@@ -4,7 +4,6 @@ import {
   Moon,
   Volume2,
   Music,
-  Mic,
   VolumeX,
   BookOpen,
   RotateCcw,
@@ -511,6 +510,18 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [uidGolpe]);
 
+  // Sonido cósmico también cuando el rival despliega una carta.
+  const unidadesRival = estado
+    ? [...estado.jugadores[1].soldados, ...estado.jugadores[1].defensas].map((u) => u.uid)
+    : [];
+  const rivalPrevio = useRef<string[]>([]);
+  useEffect(() => {
+    if (unidadesRival.some((u) => !rivalPrevio.current.includes(u))) {
+      reproducirSonido('invocar', prefs.sonidoActivo);
+    }
+    rivalPrevio.current = unidadesRival;
+  }, [unidadesRival.join(',')]);
+
   const alternarMusica = () => setPrefs((p) => ({ ...p, musicaActiva: !p.musicaActiva }));
 
   // Pantalla de inicio
@@ -809,7 +820,11 @@ export default function App() {
       <div className="eq-vineta" aria-hidden="true" />
       <Atmosfera tipo={diaActual ? 'brasas' : 'nieve'} />
       {golpe !== null && <div key={golpe} className="eq-destello-golpe" aria-hidden="true" />}
-      <Narrador registro={estado.registro} voz={prefs.narradorActivo} />
+      <Narrador
+        registro={estado.registro}
+        voz={prefs.narradorActivo}
+        onAlternarVoz={() => setPrefs((x) => ({ ...x, narradorActivo: !x.narradorActivo }))}
+      />
 
       {/* Barra superior compacta */}
       <header className="relative z-10 flex items-center justify-between gap-4 px-4 md:px-6 py-2.5 border-b border-[var(--eq-border)] bg-[var(--eq-surface)] backdrop-blur-md">
@@ -837,15 +852,6 @@ export default function App() {
           >
             <BookOpen className="w-4 h-4" />
             <span className="hidden sm:inline">Reglas</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPrefs((p) => ({ ...p, narradorActivo: !p.narradorActivo }))}
-            className={`p-2 rounded-lg hover:bg-white/10 shrink-0 ${prefs.narradorActivo ? '' : 'opacity-40'}`}
-            aria-label={prefs.narradorActivo ? 'Callar la voz del narrador' : 'Activar la voz del narrador'}
-            title={prefs.narradorActivo ? 'Callar la voz del narrador' : 'Activar la voz del narrador'}
-          >
-            <Mic className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -890,7 +896,7 @@ export default function App() {
       </header>
 
       {/* Mesa unificada estilo TFT: info rival arriba, arena a ancho completo con botones Atq/Def dentro del pueblo, info propia y espacio inferior para el botón fijo del pulgar derecho */}
-      <main className={`relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-1 md:px-5 pt-2 pb-20 flex flex-col gap-2 min-h-0`}>
+      <main className={`relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-0 md:px-5 pt-2 pb-20 flex flex-col gap-2 min-h-0`}>
         {/* Barra superior (extremo rival) */}
         <PlayerInfoBar
           estado={estado}

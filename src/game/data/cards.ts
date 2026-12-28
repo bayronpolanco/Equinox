@@ -57,7 +57,7 @@ export const CARTAS: Record<IdCarta, DefinicionCarta> = {
     coste: 3,
     ataque: 1,
     pv: 4,
-    descripcion: 'Habilidad (1h): revive 1 soldado completo o 2 con la mitad de PV; duerme.',
+    descripcion: 'Entra al campo con +2 de protección. Habilidad (1h): revive 1 soldado completo o 2 con la mitad de PV; duerme.',
     copiasEnMazo: 1,
   },
   muralla: {
