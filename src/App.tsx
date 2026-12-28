@@ -1082,8 +1082,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mesa épica de pantalla fija: HUD superior, arena 3D flexible a máxima altura, HUD inferior compacto */}
-      <main className="relative z-10 flex-1 min-h-0 overflow-hidden w-full max-w-[1380px] mx-auto px-2 md:px-4 pt-1.5 pb-1.5 flex flex-col gap-1.5">
+      {/* Mesa adaptable: permite desplazamiento vertical en pantallas pequeñas */}
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain w-full max-w-[1380px] mx-auto px-2 md:px-4 pt-1.5 pb-[calc(5rem+env(safe-area-inset-bottom))] flex flex-col gap-1.5">
         {/* Barra superior (extremo rival) */}
         <PlayerInfoBar
           estado={estado}
