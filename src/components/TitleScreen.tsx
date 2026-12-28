@@ -80,6 +80,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </p>
             <h1 className="font-display text-4xl md:text-5xl font-bold tracking-wider mt-1">
               EQUINOX
+              <span className="ml-3 align-middle rounded-full bg-[#e5b34c] px-2.5 py-0.5 font-sans text-[12px] tracking-wide text-[#1a1204]">
+                BETA
+              </span>
             </h1>
             <p className="mt-2 text-[15px] text-[#c8cde0] max-w-[54ch] leading-relaxed">
               Domina las cuatro fases entre Día y Noche, protege tu pueblo de{' '}
