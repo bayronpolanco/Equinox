@@ -17,7 +17,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ abierto, onCerrar }) => 
       aria-modal="true"
       aria-label="Reglamento de EQUINOX"
     >
-      <div className="w-full max-w-[780px] max-h-[88vh] overflow-y-auto eq-scroll rounded-2xl border border-[var(--eq-border-strong)] bg-[var(--eq-surface-elevated)] text-[var(--eq-text)] p-6">
+      <div className="w-full max-w-[780px] max-h-[88dvh] overflow-y-auto eq-scroll rounded-2xl border border-[var(--eq-border-strong)] bg-[var(--eq-surface-elevated)] text-[var(--eq-text)] p-5 sm:p-6">
         <div className="flex items-center justify-between gap-4 border-b border-[var(--eq-border)] pb-3">
           <h2 className="font-display text-2xl font-bold">Reglamento de EQUINOX</h2>
           <button

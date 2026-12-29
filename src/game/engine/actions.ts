@@ -348,6 +348,7 @@ export function usarHada(
   const elegidos = unicos.slice(0, 2);
   const danioPorObjetivo = elegidos.length === 2 ? REGLAS.danioHadaDividido : REGLAS.danioHadaCampo;
   const nombresGolpeados: string[] = [];
+  let huboMuerte = false;
 
   for (const uidObj of elegidos) {
     const objetivo =
@@ -357,6 +358,9 @@ export function usarHada(
     const natRival = NATURALEZA_LIDER[rival.lider];
     nombresGolpeados.push(objetivo.nombrePropio ?? nombreCarta(objetivo.id, natRival));
     herirUnidad(estado, rival, objetivo, danioPorObjetivo);
+    if (objetivo.pv <= 0) {
+      huboMuerte = true;
+    }
   }
 
   if (elegidos.length > 0) {
@@ -371,7 +375,7 @@ export function usarHada(
       esRival: jugador.indice === 1,
       danio: danioPorObjetivo,
       danioSecundario: elegidos[1] ? danioPorObjetivo : undefined,
-      esMuerte: false,
+      esMuerte: huboMuerte,
       esProyectil: true,
     };
   }

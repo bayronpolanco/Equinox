@@ -24,6 +24,7 @@ interface CardViewProps {
   pvMaxOverride?: number;
   ataqueOverride?: number;
   variante?: 'mano' | 'tablero' | 'arena' | 'modal';
+  compacta?: boolean;
   seleccionada?: boolean;
   objetivoValido?: boolean;
   deshabilitada?: boolean;
@@ -89,6 +90,7 @@ export const CardView: React.FC<CardViewProps> = ({
   pvMaxOverride,
   ataqueOverride,
   variante = 'mano',
+  compacta = false,
   seleccionada = false,
   objetivoValido = false,
   deshabilitada = false,
@@ -368,7 +370,9 @@ export const CardView: React.FC<CardViewProps> = ({
       ? 'w-full p-2 flex items-center gap-2.5 min-h-[58px]'
       : variante === 'modal'
         ? 'w-[132px] p-2 flex flex-col gap-1'
-        : 'w-[122px] shrink-0 p-2 flex flex-col gap-1';
+        : compacta
+          ? 'w-[98px] sm:w-[110px] shrink-0 p-1.5 flex flex-col gap-0.5'
+          : 'w-[122px] shrink-0 p-2 flex flex-col gap-1';
 
   const interaccionClase = interactivo
     ? deshabilitada
@@ -451,11 +455,17 @@ export const CardView: React.FC<CardViewProps> = ({
         className={`eq-card-sheen relative overflow-hidden border ${
           variante === 'tablero'
             ? 'w-11 h-11 shrink-0 rounded-lg border-black/30'
-            : def.tipo === 'hada'
-              ? 'w-full h-[70px] rounded-t-[20px] rounded-b-md border-[#ffe5a3]/45'
-              : def.tipo === 'defensa'
-                ? 'w-full h-[68px] rounded-sm border-[#a6c8ff]/50'
-                : 'w-full h-[70px] rounded-lg border-[#f0d08a]/35'
+            : compacta
+              ? def.tipo === 'hada'
+                ? 'w-full h-[46px] sm:h-[52px] rounded-t-[16px] rounded-b-md border-[#ffe5a3]/45'
+                : def.tipo === 'defensa'
+                  ? 'w-full h-[46px] sm:h-[52px] rounded-sm border-[#a6c8ff]/50'
+                  : 'w-full h-[46px] sm:h-[52px] rounded-lg border-[#f0d08a]/35'
+              : def.tipo === 'hada'
+                ? 'w-full h-[70px] rounded-t-[20px] rounded-b-md border-[#ffe5a3]/45'
+                : def.tipo === 'defensa'
+                  ? 'w-full h-[68px] rounded-sm border-[#a6c8ff]/50'
+                  : 'w-full h-[70px] rounded-lg border-[#f0d08a]/35'
         }`}
       >
         <CardArt id={id} naturalezaLider={naturalezaLider} />

@@ -471,93 +471,159 @@ export interface BadgeOptions {
 
 /** Crea un sprite 2D nítido y de alto contraste flotando sobre cada pieza o castillo 3D. */
 export function createUnitBadgeSprite(opts: BadgeOptions): THREE.Sprite {
-  const w = 384;
-  const h = 136;
+  const w = 420;
+  const h = opts.pvMax && opts.pvMax > 0 ? 162 : 138;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  const pad = 6;
-  const rad = 20;
+  const pad = 7;
+  const rad = 22;
 
   // Fondo principal sólido oscuro de máximo contraste
-  ctx.fillStyle = opts.esRival ? 'rgba(26, 12, 24, 0.96)' : 'rgba(10, 20, 42, 0.96)';
+  ctx.fillStyle = opts.esRival ? 'rgba(28, 8, 18, 0.98)' : 'rgba(9, 18, 38, 0.97)';
   ctx.beginPath();
   ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, rad);
   ctx.fill();
 
-  // Franja superior de equipo (Azul/Verde para Tú, Carmesí para Rival)
+  // Franja superior de equipo (Azul para Tú, Carmesí intenso para Rival)
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(pad, pad, w - pad * 2, 46, [rad, rad, 0, 0]);
+  ctx.roundRect(pad, pad, w - pad * 2, 50, [rad, rad, 0, 0]);
   ctx.clip();
-  ctx.fillStyle = opts.esRival ? 'rgba(159, 18, 57, 0.72)' : 'rgba(29, 78, 216, 0.68)';
-  ctx.fillRect(pad, pad, w - pad * 2, 46);
+  const hdrGrad = ctx.createLinearGradient(pad, pad, pad, pad + 50);
+  if (opts.esRival) {
+    hdrGrad.addColorStop(0, '#be123c');
+    hdrGrad.addColorStop(1, '#7f1d1d');
+  } else {
+    hdrGrad.addColorStop(0, '#2563eb');
+    hdrGrad.addColorStop(1, '#1e3a8a');
+  }
+  ctx.fillStyle = hdrGrad;
+  ctx.fillRect(pad, pad, w - pad * 2, 50);
   ctx.restore();
 
-  // Borde de categoría
-  ctx.strokeStyle = opts.borderColor;
-  ctx.lineWidth = 7;
+  // Borde doble grueso para destacar claramente contra la arena oscura
+  ctx.strokeStyle = opts.esRival ? '#fda4af' : opts.borderColor;
+  ctx.lineWidth = opts.esRival ? 9 : 7;
   ctx.beginPath();
   ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, rad);
   ctx.stroke();
 
-  // Etiqueta opcional arriba a la derecha o título centrado
-  ctx.textBaseline = 'middle';
-  if (opts.tag) {
-    ctx.fillStyle = '#fff9eb';
-    ctx.font = 'bold 28px "Cinzel", Georgia, serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(opts.titulo.slice(0, 11), pad + 18, 30);
-
-    ctx.fillStyle = opts.tag.includes('CUBRE') || opts.tag.includes('ESC') ? '#7dd3fc' : '#fde047';
-    ctx.font = 'bold 20px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText(opts.tag, w - pad - 16, 30);
-  } else {
-    ctx.fillStyle = '#fff9eb';
-    ctx.font = 'bold 30px "Cinzel", Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(opts.titulo.slice(0, 14), w / 2, 30);
+  if (opts.esRival) {
+    ctx.strokeStyle = opts.borderColor;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(pad + 5, pad + 5, w - (pad + 5) * 2, h - (pad + 5) * 2, rad - 4);
+    ctx.stroke();
   }
 
-  // Mini barra visual de PV cuando hay pvMax > 0
+  // Etiqueta opcional arriba a la derecha o título centrado
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+  if (opts.tag) {
+    ctx.fillStyle = '#fff9eb';
+    ctx.font = 'bold 31px "Cinzel", Georgia, serif';
+    ctx.textAlign = 'left';
+    const tituloCorto = opts.titulo.slice(0, 11);
+    ctx.strokeText(tituloCorto, pad + 18, 33);
+    ctx.fillText(tituloCorto, pad + 18, 33);
+
+    ctx.fillStyle = opts.tag.includes('CUBRE') || opts.tag.includes('ESC') ? '#7dd3fc' : '#fef08a';
+    ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.strokeText(opts.tag, w - pad - 16, 33);
+    ctx.fillText(opts.tag, w - pad - 16, 33);
+  } else {
+    ctx.fillStyle = '#fff9eb';
+    ctx.font = 'bold 33px "Cinzel", Georgia, serif';
+    ctx.textAlign = 'center';
+    const tituloCentrado = opts.titulo.slice(0, 14);
+    ctx.strokeText(tituloCentrado, w / 2, 33);
+    ctx.fillText(tituloCentrado, w / 2, 33);
+  }
+
+  // Barra de vida gruesa y muy legible con PV escrito en el centro
   if (opts.pvMax && opts.pvMax > 0) {
     const barX = pad + 18;
-    const barY = 58;
+    const barY = 64;
     const barW = w - (pad + 18) * 2;
-    const barH = 14;
+    const barH = 30;
     const pct = Math.max(0, Math.min(1, opts.pv / opts.pvMax));
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
     ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, barH, 7);
+    ctx.roundRect(barX, barY, barW, barH, 12);
     ctx.fill();
 
-    ctx.fillStyle = opts.esRival
-      ? pct > 0.5 ? '#fb7185' : pct > 0.25 ? '#f59e0b' : '#ef4444'
-      : pct > 0.5 ? '#4ade80' : pct > 0.25 ? '#facc15' : '#ef4444';
     if (pct > 0) {
+      const fillGrad = ctx.createLinearGradient(barX, barY, barX, barY + barH);
+      if (opts.esRival) {
+        if (pct > 0.5) {
+          fillGrad.addColorStop(0, '#ff6b8b');
+          fillGrad.addColorStop(1, '#e11d48');
+        } else if (pct > 0.25) {
+          fillGrad.addColorStop(0, '#fcd34d');
+          fillGrad.addColorStop(1, '#d97706');
+        } else {
+          fillGrad.addColorStop(0, '#ff5f5f');
+          fillGrad.addColorStop(1, '#991b1b');
+        }
+      } else {
+        if (pct > 0.5) {
+          fillGrad.addColorStop(0, '#6ee7b7');
+          fillGrad.addColorStop(1, '#16a34a');
+        } else if (pct > 0.25) {
+          fillGrad.addColorStop(0, '#fef08a');
+          fillGrad.addColorStop(1, '#ca8a04');
+        } else {
+          fillGrad.addColorStop(0, '#f87171');
+          fillGrad.addColorStop(1, '#b91c1c');
+        }
+      }
+      ctx.fillStyle = fillGrad;
       ctx.beginPath();
-      ctx.roundRect(barX, barY, Math.max(10, barW * pct), barH, 7);
+      ctx.roundRect(barX + 2, barY + 2, Math.max(14, (barW - 4) * pct), barH - 4, 10);
       ctx.fill();
     }
+
+    // Borde fino de la barra
+    ctx.strokeStyle = opts.esRival ? 'rgba(255,228,230,0.65)' : 'rgba(226,232,240,0.55)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 12);
+    ctx.stroke();
+
+    // PV numérico centrado sobre la barra con contorno nítido
+    const pvTexto = `${opts.pv} / ${opts.pvMax} PV`;
+    ctx.font = '900 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+    ctx.strokeText(pvTexto, w / 2, barY + barH / 2 + 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(pvTexto, w / 2, barY + barH / 2 + 1);
   }
 
   // Fila inferior de estadísticas grandes y nítidas
-  const statsY = opts.pvMax && opts.pvMax > 0 ? 100 : 90;
-  ctx.font = '800 32px "Plus Jakarta Sans", system-ui, sans-serif';
+  const statsY = opts.pvMax && opts.pvMax > 0 ? 124 : 96;
+  ctx.font = '900 33px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'center';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
 
   const items: { text: string; color: string }[] = [];
   if (opts.atq !== undefined) {
-    items.push({ text: `⚔${opts.atq}`, color: '#ffcb6b' });
+    items.push({ text: `⚔${opts.atq}`, color: '#ffd166' });
   }
-  items.push({
-    text: opts.pvMax !== undefined ? `♥${opts.pv}/${opts.pvMax}` : `♥${opts.pv}`,
-    color: opts.esRival ? '#ffb3c1' : '#b7ffd1',
-  });
+  if (opts.pvMax === undefined || opts.pvMax <= 0) {
+    items.push({
+      text: `♥${opts.pv}`,
+      color: opts.esRival ? '#fda4af' : '#86efac',
+    });
+  }
   const esc = opts.escudo ?? 0;
   const escP = opts.escudoPrestado ?? 0;
   if (esc > 0) {
@@ -567,25 +633,27 @@ export function createUnitBadgeSprite(opts: BadgeOptions): THREE.Sprite {
     items.push({ text: `✧+${escP}`, color: '#67e8f9' });
   }
   if (opts.dormido) {
-    items.push({ text: 'Zz', color: '#cbd5e1' });
+    items.push({ text: 'Zz', color: '#e2e8f0' });
   }
 
-  // Distribución equilibrada horizontal
-  const totalW = w - pad * 2 - 20;
-  const step = totalW / items.length;
-  items.forEach((it, idx) => {
-    const cx = pad + 10 + step * idx + step / 2;
-    ctx.fillStyle = it.color;
-    ctx.fillText(it.text, cx, statsY);
-  });
+  if (items.length > 0) {
+    const totalW = w - pad * 2 - 20;
+    const step = totalW / items.length;
+    items.forEach((it, idx) => {
+      const cx = pad + 10 + step * idx + step / 2;
+      ctx.strokeText(it.text, cx, statsY);
+      ctx.fillStyle = it.color;
+      ctx.fillText(it.text, cx, statsY);
+    });
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.45, 0.87, 1);
-  sprite.renderOrder = 20;
+  sprite.scale.set(2.55, opts.pvMax && opts.pvMax > 0 ? 0.98 : 0.84, 1);
+  sprite.renderOrder = 24;
   return sprite;
 }
 

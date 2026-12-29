@@ -3,6 +3,7 @@ import { Hammer, Sparkles, Flame, Snowflake, X, Skull, Shield, ShieldCheck, Swor
 import {
   ACCIONES_PUEBLO,
   AccionPueblo,
+  BrilloEscena,
   CARTAS,
   Carril,
   ClaveJoya,
@@ -91,6 +92,8 @@ interface UnifiedArenaProps {
   onPasarTurno: () => void;
   onDesplegarEnCarril?: (carril: Carril) => void;
   onAjustarBonoPreDespliegue?: (tipo: 'aumento' | 'proteccion', delta: number) => void;
+  particulasActivas?: boolean;
+  brilloEscena?: BrilloEscena;
 }
 
 const CASTILLO_IMG = '/src/assets/images/pixel_sprite_castillo_1798406946224.jpg';
@@ -208,6 +211,8 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
   puedeUsarResucitadora,
   puedeSacrificarSeleccionado = false,
   puedeCubrirSeleccionado = false,
+  particulasActivas = true,
+  brilloEscena = 'medio',
   puedeUnirGemelosSeleccionado = false,
   puedeDividirGemelosSeleccionado = false,
   arrastreMano = null,
@@ -1488,7 +1493,7 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
     <section
       ref={arenaRef}
       aria-label="Campo de batalla unificado"
-      className={`relative flex-1 min-h-0 w-full overflow-y-auto eq-scroll rounded-2xl flex flex-col justify-between transition-shadow ${
+      className={`relative w-full min-h-[420px] flex-1 rounded-2xl flex flex-col justify-between transition-shadow ${
         dia ? 'eq-arena-solar' : 'eq-arena-lunar'
       } ${arenaDropActivo || arrastreMano ? 'ring-2 ring-[#ffe082] shadow-[0_0_28px_rgba(255,212,110,0.65)]' : ''}`}
       onDragOver={(e) => {
@@ -1521,17 +1526,23 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
       {/* Capa interior recortada para el arte pixel art de la arena y los efectos de fase */}
       <div className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none" aria-hidden="true">
         <div
-          className="absolute inset-0 bg-cover bg-center eq-pixelated brightness-[1.12] saturate-[1.08]"
+          className={`absolute inset-0 bg-cover bg-center eq-pixelated saturate-[0.98] ${
+            brilloEscena === 'bajo'
+              ? 'brightness-[0.65]'
+              : brilloEscena === 'alto'
+                ? 'brightness-[0.94]'
+                : 'brightness-[0.8]'
+          }`}
           style={{ backgroundImage: `url('${arenaImg}')` }}
         />
         <div
           className={`absolute inset-0 ${
             dia
-              ? 'bg-gradient-to-b from-[#3d234a]/26 via-[#291810]/12 to-[#3d2312]/32'
-              : 'bg-gradient-to-b from-[#162866]/24 via-[#1c1a52]/10 to-[#102454]/30'
+              ? 'bg-gradient-to-b from-[#2b1836]/42 via-[#21130d]/24 to-[#2d1a0f]/48'
+              : 'bg-gradient-to-b from-[#101e4d]/42 via-[#15143d]/24 to-[#0b193d]/48'
           }`}
         />
-        <div className="absolute inset-0 eq-starfield opacity-65" />
+        {particulasActivas && <div className="absolute inset-0 eq-starfield opacity-50" />}
       </div>
 
       {/* Animación física de carta impactando directamente en otra carta o en el castillo */}
@@ -1629,14 +1640,14 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
           inspeccionUnidad?.jugadorIndice === 1 ? 'z-30' : 'z-10'
         } ${claseFavorRival}`}
       >
-        {rivalFavorecido && renderParticulasFase()}
+        {particulasActivas && rivalFavorecido && renderParticulasFase()}
         {renderPuebloDetras(rival)}
         {renderFilaDefensas(rival)}
         {renderFilaSoldados(rival)}
       </div>
 
       {/* LÍNEA DEL EQUINOCCIO CENTRAL: compacta en una sola fila */}
-      <div className="relative z-10 pl-9 sm:pl-11 pr-2.5 sm:pr-3.5 py-1.5 my-0.5 flex flex-wrap items-center justify-between gap-2 eq-equinox-seam">
+      <div className="relative z-10 pl-9 sm:pl-11 pr-12 sm:pr-3.5 py-1.5 my-0.5 flex flex-wrap items-center justify-between gap-2 eq-equinox-seam">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <span
             className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-bold tracking-wide shrink-0 ${
@@ -1805,7 +1816,7 @@ export const UnifiedArena: React.FC<UnifiedArenaProps> = ({
           inspeccionUnidad?.jugadorIndice === 0 ? 'z-30' : 'z-10'
         } ${claseFavorHumano}`}
       >
-        {humanoFavorecido && renderParticulasFase()}
+        {particulasActivas && humanoFavorecido && renderParticulasFase()}
         {modo.tipo === 'DESPLEGAR' && onDesplegarEnCarril && (
           <div className="grid grid-cols-3 gap-2 max-w-[560px] mx-auto w-full px-1 pb-1">
             {([0, 1, 2] as Carril[]).map((c) => (

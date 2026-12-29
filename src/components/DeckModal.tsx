@@ -75,7 +75,7 @@ export const DeckModal: React.FC<DeckModalProps> = ({
       onClick={onCerrar}
     >
       <div
-        className="eq-board-panel w-full max-w-[660px] max-h-[82vh] rounded-2xl bg-[var(--eq-surface-elevated)] text-[var(--eq-text)] flex flex-col overflow-hidden eq-anim-enter"
+        className="eq-board-panel w-full max-w-[660px] max-h-[84dvh] rounded-2xl bg-[var(--eq-surface-elevated)] text-[var(--eq-text)] flex flex-col overflow-hidden eq-anim-enter"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabecera */}

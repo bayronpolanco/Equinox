@@ -46,14 +46,14 @@ const ModalContainer: React.FC<ModalContainerProps> = ({
   ancho = 'md',
 }) => (
   <div
-    className="fixed inset-0 z-40 bg-black/68 backdrop-blur-sm flex items-center justify-center p-4 eq-anim-fade"
+    className="fixed inset-0 z-40 bg-[#060914]/84 flex items-center justify-center p-4 eq-anim-fade"
     role="dialog"
     aria-modal="true"
   >
     <div
       className={`w-full ${
         ancho === 'lg' ? 'max-w-[680px]' : 'max-w-[520px]'
-      } max-h-[90vh] overflow-y-auto eq-scroll rounded-2xl border border-[var(--eq-border-strong)] bg-[var(--eq-surface-elevated)] text-[var(--eq-text)] p-6 text-center`}
+      } max-h-[90dvh] overflow-y-auto eq-scroll rounded-2xl border border-[var(--eq-border-strong)] bg-[var(--eq-surface-elevated)] text-[var(--eq-text)] p-5 sm:p-6 text-center`}
     >
       <h2 className="font-display text-2xl font-bold">{titulo}</h2>
       {subtitulo && (
@@ -113,15 +113,16 @@ export const GameModals: React.FC<GameModalsProps> = ({
         <img
           src={ALTAR_BACKDROP}
           alt=""
+          decoding="async"
           referrerPolicy="no-referrer"
           aria-hidden="true"
           className="fixed inset-0 w-full h-full object-cover object-center"
         />
         <div
-          className="fixed inset-0 bg-gradient-to-b from-[#070b18]/80 via-[#0a1026]/74 to-[#070b18]/92"
+          className="fixed inset-0 bg-gradient-to-b from-[#070b18]/84 via-[#0a1026]/78 to-[#070b18]/94"
           aria-hidden="true"
         />
-        <div className="relative z-10 w-full max-w-[840px] max-h-[92vh] overflow-y-auto eq-scroll rounded-2xl border border-[#e5c16c]/55 bg-[#0c1428]/92 text-[#f8f5ec] p-5 sm:p-7 text-center shadow-[0_24px_70px_rgba(0,0,0,0.72)]">
+        <div className="relative z-10 w-full max-w-[840px] max-h-[92dvh] overflow-y-auto eq-scroll rounded-2xl border border-[#e5c16c]/55 bg-[#0c1428]/95 text-[#f8f5ec] p-5 sm:p-7 text-center shadow-[0_12px_32px_rgba(0,0,0,0.65)]">
           <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#e8cf91]">
             Preparación de batalla · {humano.lider}
           </p>
@@ -194,6 +195,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
         <img
           src={ALTAR_BACKDROP}
           alt=""
+          decoding="async"
           referrerPolicy="no-referrer"
           aria-hidden="true"
           className="fixed inset-0 w-full h-full object-cover object-center"
@@ -201,16 +203,16 @@ export const GameModals: React.FC<GameModalsProps> = ({
         <div
           className={`fixed inset-0 ${
             dia
-              ? 'bg-gradient-to-b from-[#1a1005]/78 via-[#120b05]/72 to-[#090603]/92'
-              : 'bg-gradient-to-b from-[#070f26]/80 via-[#070e22]/74 to-[#040814]/92'
+              ? 'bg-gradient-to-b from-[#1a1005]/82 via-[#120b05]/76 to-[#090603]/94'
+              : 'bg-gradient-to-b from-[#070f26]/84 via-[#070e22]/78 to-[#040814]/94'
           }`}
           aria-hidden="true"
         />
         <div
-          className={`relative z-10 w-full max-w-[820px] max-h-[92vh] overflow-y-auto eq-scroll rounded-2xl border p-6 sm:p-8 text-center shadow-[0_24px_72px_rgba(0,0,0,0.75)] ${
+          className={`relative z-10 w-full max-w-[820px] max-h-[92dvh] overflow-y-auto eq-scroll rounded-2xl border p-5 sm:p-8 text-center shadow-[0_12px_32px_rgba(0,0,0,0.68)] ${
             dia
-              ? 'border-[#f5c763]/65 bg-[#160f09]/88 text-[#fff5df]'
-              : 'border-[#8ec2ff]/65 bg-[#091226]/90 text-[#eef5ff]'
+              ? 'border-[#f5c763]/65 bg-[#160f09]/93 text-[#fff5df]'
+              : 'border-[#8ec2ff]/65 bg-[#091226]/94 text-[#eef5ff]'
           }`}
         >
           <p className="text-[11px] font-semibold tracking-[0.16em] uppercase opacity-80">
@@ -393,12 +395,12 @@ export const GameModals: React.FC<GameModalsProps> = ({
         aria-label="Batalla Astral entre Legendarios"
       >
         <div
-          className="fixed inset-0 bg-[#0d1028]/88 backdrop-blur-md"
+          className="fixed inset-0 bg-[#090d22]/94"
           aria-hidden="true"
         />
 
         {/* Consola de Batalla Astral estilo Pokémon */}
-        <div className="relative z-10 w-full max-w-[780px] rounded-3xl overflow-hidden border-4 border-[#e8d59e] shadow-[0_0_70px_rgba(120,160,255,0.38)] bg-[#141938] text-white">
+        <div className="relative z-10 w-full max-w-[780px] max-h-[92dvh] overflow-y-auto eq-scroll rounded-3xl border-4 border-[#e8d59e] shadow-[0_0_28px_rgba(120,160,255,0.28)] bg-[#141938] text-white">
           {/* Escenario diagonal de combate */}
           <div className="relative h-[300px] sm:h-[340px] w-full overflow-hidden bg-[linear-gradient(180deg,#1a2661_0%,#2b2b72_44%,#1d3d6b_72%,#13284a_100%)]">
             <div className="absolute inset-0 eq-starfield opacity-90 pointer-events-none" aria-hidden="true" />
@@ -409,7 +411,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
             />
 
             {/* Placa superior izquierda: RIVAL (estilo Pokémon) */}
-            <div className="absolute top-4 left-4 sm:top-6 sm:left-7 w-[205px] sm:w-[260px] rounded-xl border-2 border-[#d4c49a] bg-[#f8f5ec] text-[#1a1829] px-3 py-2 shadow-xl">
+            <div className="absolute top-3 left-3 sm:top-6 sm:left-7 w-[178px] sm:w-[260px] rounded-xl border-2 border-[#d4c49a] bg-[#f8f5ec] text-[#1a1829] px-2.5 py-2 sm:px-3 shadow-xl">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="font-display text-[15px] sm:text-[17px] font-extrabold tracking-wide truncate">
                   {rival.lider.toUpperCase()}
@@ -437,9 +439,9 @@ export const GameModals: React.FC<GameModalsProps> = ({
             </div>
 
             {/* Pedestal + Sprite Rival (arriba derecha) */}
-            <div className="absolute top-12 right-5 sm:top-10 sm:right-14 flex flex-col items-center">
+            <div className="absolute top-12 right-3 sm:top-10 sm:right-14 flex flex-col items-center">
               <div
-                className={`relative z-10 w-24 h-24 sm:w-32 sm:h-32 rounded-full p-1 border-[3px] transition-transform duration-300 ${
+                className={`relative z-10 w-20 h-20 sm:w-32 sm:h-32 rounded-full p-1 border-[3px] transition-transform duration-300 ${
                   rivalSolar
                     ? 'border-[#ffe599] bg-gradient-to-tr from-[#ff8a24] to-[#fff1b5]'
                     : 'border-[#c4ebff] bg-gradient-to-tr from-[#4b92ff] to-[#e6f8ff]'
@@ -464,9 +466,9 @@ export const GameModals: React.FC<GameModalsProps> = ({
             </div>
 
             {/* Pedestal + Sprite Jugador (abajo izquierda) */}
-            <div className="absolute bottom-3 left-5 sm:bottom-4 sm:left-14 flex flex-col items-center">
+            <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-14 flex flex-col items-center">
               <div
-                className={`relative z-10 w-28 h-28 sm:w-36 sm:h-36 rounded-full p-1 border-[3.5px] transition-transform duration-300 ${
+                className={`relative z-10 w-22 h-22 sm:w-36 sm:h-36 rounded-full p-1 border-[3.5px] transition-transform duration-300 ${
                   humanoSolar
                     ? 'border-[#ffe599] bg-gradient-to-tr from-[#ff8a24] to-[#fff1b5]'
                     : 'border-[#c4ebff] bg-gradient-to-tr from-[#4b92ff] to-[#e6f8ff]'
@@ -490,7 +492,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
             </div>
 
             {/* Placa inferior derecha: JUGADOR (estilo Pokémon) */}
-            <div className="absolute bottom-4 right-4 sm:bottom-6 sm:right-7 w-[215px] sm:w-[275px] rounded-xl border-2 border-[#d4c49a] bg-[#f8f5ec] text-[#1a1829] px-3 py-2.5 shadow-xl">
+            <div className="absolute bottom-3 right-3 sm:bottom-6 sm:right-7 w-[184px] sm:w-[275px] rounded-xl border-2 border-[#d4c49a] bg-[#f8f5ec] text-[#1a1829] px-2.5 py-2 sm:px-3 sm:py-2.5 shadow-xl">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="font-display text-[15px] sm:text-[17px] font-extrabold tracking-wide truncate">
                   {humano.lider.toUpperCase()}

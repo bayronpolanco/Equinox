@@ -267,12 +267,12 @@ export const TalismanJewelsHud: React.FC<TalismanJewelsHudProps> = ({
         }
         className={clasesSocket}
       >
-        <div className="w-7 h-7 sm:w-8 sm:h-8">
+        <div className="w-6 h-6">
           <GemSvg variante={tipo} rota={rota} activa={encendida} vacia={!talisman} />
         </div>
-        <span className="text-[9px] font-bold leading-none mt-0.5 whitespace-nowrap">
-          {esSolar ? 'Solar' : 'Lunar'}
-          {rota ? ' ×' : ''}
+        <span className="text-[8px] font-bold leading-none whitespace-nowrap hidden sm:inline">
+          {esSolar ? 'Sol' : 'Lun'}
+          {rota ? '×' : ''}
         </span>
       </div>
     );
@@ -280,18 +280,18 @@ export const TalismanJewelsHud: React.FC<TalismanJewelsHudProps> = ({
 
   return (
     <div
-      className="eq-talisman-rack flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl max-w-[600px] min-w-0 select-none"
+      className="eq-talisman-rack flex flex-nowrap items-center gap-1.5 px-2 py-0.5 rounded-lg w-full md:w-auto md:max-w-[540px] min-w-0 select-none"
       aria-label={`Talismán y joyas de ${jugador.nombre}`}
       {...gestosTalisman}
     >
-      {/* Medallón ornamentado del talismán activo con gran prestancia visual */}
-      <div className="flex flex-col items-center shrink-0">
+      {/* Medallón compacto del talismán activo */}
+      <div className="flex items-center gap-1 shrink-0">
         <TalismanCrest
           nombre={jugador.talismanActivo}
           esSolar={dia}
-          tamano="md"
+          tamano="sm"
         />
-        <span className="mt-0.5 text-[10px] font-display font-bold tracking-wide text-[var(--eq-accent)] leading-none whitespace-nowrap">
+        <span className="text-[9.5px] font-display font-bold tracking-wide text-[var(--eq-accent)] leading-none whitespace-nowrap hidden lg:inline">
           {talisman ? talisman.nombre : 'Talismán'}
         </span>
       </div>
@@ -308,23 +308,23 @@ export const TalismanJewelsHud: React.FC<TalismanJewelsHudProps> = ({
             }`}
             title={`Reliquia recuperada: ${jugador.habilidadPrestada.replace('-', ' ')}`}
           >
-            <div className="w-7 h-7 sm:w-8 sm:h-8">
+            <div className="w-6 h-6">
               <GemSvg variante="prestada" rota={false} activa={true} />
             </div>
-            <span className="text-[9px] font-bold leading-none mt-0.5 whitespace-nowrap">
-              Reliquia
+            <span className="text-[8px] font-bold leading-none whitespace-nowrap hidden sm:inline">
+              Rel.
             </span>
           </div>
         )}
       </div>
 
-      {/* Descripción y botones explícitos para activar las joyas */}
-      <div className="min-w-0 flex-1 pl-2.5 border-l border-white/15 text-left">
-        <p className="text-[10px] leading-snug text-white/88 line-clamp-2">
+      {/* Descripción compacta y botón inline para activar joya */}
+      <div className="min-w-0 flex-1 pl-1.5 border-l border-white/15 flex items-center gap-1.5 text-left">
+        <p className="min-w-0 flex-1 text-[9.5px] leading-tight text-white/88 line-clamp-1 sm:line-clamp-2 md:line-clamp-1" title={descripcionActiva}>
           {talisman ? (
             <>
               <span className="font-semibold text-[var(--eq-accent)]">
-                {dia ? 'Solar:' : 'Lunar:'}
+                {dia ? 'Sol:' : 'Lun:'}
               </span>{' '}
               {descripcionActiva}
             </>
@@ -334,12 +334,12 @@ export const TalismanJewelsHud: React.FC<TalismanJewelsHudProps> = ({
         </p>
 
         {esHumano && talisman && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               disabled={!puedeActivarJoya && !modoJoyaActivo}
               onClick={onClickJoyaActiva}
-              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors whitespace-nowrap disabled:opacity-45 cursor-pointer ${
+              className={`px-2 py-0.5 rounded-md text-[9.5px] font-bold border transition-colors whitespace-nowrap disabled:opacity-45 cursor-pointer ${
                 modoJoyaActivo
                   ? 'bg-[#e86d35] border-[#ffc3a1] text-white'
                   : dia
@@ -355,9 +355,9 @@ export const TalismanJewelsHud: React.FC<TalismanJewelsHudProps> = ({
                 type="button"
                 disabled={!puedeActivarPrestada && !modoPrestadaActivo}
                 onClick={onClickHabilidadPrestada}
-                className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-[#8effde] bg-[#166350] text-[#e6fff7] hover:bg-[#1e7f67] disabled:opacity-45 whitespace-nowrap cursor-pointer"
+                className="px-2 py-0.5 rounded-md text-[9.5px] font-bold border border-[#8effde] bg-[#166350] text-[#e6fff7] hover:bg-[#1e7f67] disabled:opacity-45 whitespace-nowrap cursor-pointer"
               >
-                {modoPrestadaActivo ? 'Cancelar reliquia' : 'Activar Reliquia (1h)'}
+                {modoPrestadaActivo ? 'Cancelar' : 'Reliquia (1h)'}
               </button>
             )}
           </div>

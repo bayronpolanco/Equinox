@@ -102,7 +102,7 @@ export const DeckBuilderModal: React.FC<DeckBuilderModalProps> = ({
       aria-modal="true"
       aria-label="Constructor de mazo"
     >
-      <div className="w-full max-w-[960px] max-h-[90vh] flex flex-col rounded-2xl border border-[#e5c16c]/55 bg-[#0b1224]/96 text-[#f8f5ec] shadow-[0_24px_70px_rgba(0,0,0,0.75)] overflow-hidden">
+      <div className="w-full max-w-[960px] max-h-[90dvh] flex flex-col rounded-2xl border border-[#e5c16c]/55 bg-[#0b1224]/96 text-[#f8f5ec] shadow-[0_24px_70px_rgba(0,0,0,0.75)] overflow-hidden">
         {/* Cabecera cósmica */}
         <div className="relative overflow-hidden flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-white/12">
           <img

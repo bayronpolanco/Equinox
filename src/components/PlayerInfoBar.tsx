@@ -63,16 +63,16 @@ export const PlayerInfoBar: React.FC<PlayerInfoBarProps> = ({
   return (
     <section
       aria-label={`Barra de ${esHumano ? 'tu información' : 'información rival'}`}
-      className={`eq-info-bar eq-ornate-frame w-full shrink-0 rounded-xl px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 sm:gap-2.5 border ${acentoFase} ${
+      className={`eq-info-bar eq-ornate-frame w-full shrink-0 rounded-xl px-2 py-0.5 flex flex-col md:flex-row md:items-center md:justify-between gap-1 md:gap-2 border ${acentoFase} ${
         esHumano
           ? 'border-[#38bdf8]/55 bg-[#0a162e]/95'
           : 'border-[#fb7185]/55 bg-[#201020]/95'
       }`}
     >
       {/* Izquierda: Medallón + Vida del castillo + Stats clave de alto contraste */}
-      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+      <div className="flex items-center gap-1.5 min-w-0 flex-1">
         <div
-          className={`eq-hero-medallion w-9 h-9 sm:w-10 sm:h-10 shrink-0 ring-2 ${
+          className={`eq-hero-medallion w-7 h-7 shrink-0 ring-1.5 ${
             esHumano ? 'ring-[#38bdf8]/75' : 'ring-[#fb7185]/75'
           }`}
         >
@@ -96,37 +96,37 @@ export const PlayerInfoBar: React.FC<PlayerInfoBarProps> = ({
 
         <div className="min-w-0 flex-1">
           {/* Fila 1: Identidad + barra de vida del castillo muy legible */}
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap leading-none">
             <div className="flex items-center gap-1 min-w-0 shrink-0">
               <span
-                className={`text-[10px] font-extrabold tracking-wider uppercase ${
+                className={`text-[9.5px] font-extrabold tracking-wider uppercase ${
                   esHumano ? 'text-[#7dd3fc]' : 'text-[#fda4af]'
                 }`}
               >
                 {esHumano ? 'TÚ' : 'IA'}
               </span>
-              <span aria-hidden="true" className="opacity-35 text-[10px]">·</span>
-              <span className="font-display text-[13.5px] sm:text-[14.5px] font-bold text-[#fff8e8] truncate">
+              <span aria-hidden="true" className="opacity-35 text-[9px]">·</span>
+              <span className="font-display text-[12.5px] sm:text-[13.5px] font-bold text-[#fff8e8] truncate">
                 {jugador.lider}
               </span>
               {bonoFase > 0 && (
-                <span className="text-[10.5px] font-bold text-[#facc15] tabular-nums">
+                <span className="text-[9.5px] font-bold text-[#facc15] tabular-nums">
                   +{bonoFase}
                 </span>
               )}
             </div>
 
-            {/* Castillo PV prominente con barra visual */}
+            {/* Castillo PV prominente con barra visual compacta */}
             <div
-              className="flex items-center gap-1.5 min-w-[100px] max-w-[165px] flex-1"
+              className="flex items-center gap-1 min-w-[88px] max-w-[148px] flex-1"
               title={`Vida del castillo: ${jugador.pv} de ${REGLAS.pvPuebloInicial}`}
             >
               <Castle
-                className={`w-3 h-3 shrink-0 ${
+                className={`w-2.5 h-2.5 shrink-0 ${
                   esHumano ? 'text-[#4ade80]' : 'text-[#fb7185]'
                 }`}
               />
-              <div className="flex-1 h-2 rounded-full bg-black/60 overflow-hidden border border-white/15">
+              <div className="flex-1 h-1.5 rounded-full bg-black/60 overflow-hidden border border-white/15">
                 <div
                   className={`h-full transition-all duration-300 ${
                     esHumano
@@ -142,16 +142,16 @@ export const PlayerInfoBar: React.FC<PlayerInfoBarProps> = ({
                   style={{ width: `${pvCastilloPct}%` }}
                 />
               </div>
-              <span className="text-[11.5px] font-extrabold tabular-nums text-[#fff9eb] whitespace-nowrap shrink-0">
+              <span className="text-[10.5px] font-extrabold tabular-nums text-[#fff9eb] whitespace-nowrap shrink-0">
                 {jugador.pv}/{REGLAS.pvPuebloInicial}
               </span>
             </div>
           </div>
 
           {/* Fila 2: Estadísticas compactas de alto contraste */}
-          <div className="text-[10.5px] sm:text-[11px] text-[#dbe4f3] tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0 mt-0.5 leading-tight">
+          <div className="text-[9.5px] sm:text-[10px] text-[#dbe4f3] tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0 mt-0.5 leading-tight">
             <span className="inline-flex items-center gap-0.5 font-bold text-[#ffcb6b]" title="Ataque total activo en campo">
-              <Swords className="w-3 h-3" />
+              <Swords className="w-2.5 h-2.5" />
               {atqCampoTotal}
             </span>
             <span aria-hidden="true" className="opacity-30">·</span>
@@ -198,7 +198,7 @@ export const PlayerInfoBar: React.FC<PlayerInfoBarProps> = ({
       </div>
 
       {/* Centro/Derecha: Joyas Ascendentes Solar y Lunar siempre presentes */}
-      <div className={`shrink-0 ${esHumano ? 'pr-36 sm:pr-40 md:pr-0' : ''}`}>
+      <div className="w-full md:w-auto md:shrink-0 min-w-0">
         <TalismanJewelsHud
           estado={estado}
           jugador={jugador}

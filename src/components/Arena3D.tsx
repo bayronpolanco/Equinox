@@ -8,13 +8,16 @@ import {
   Flame,
   Hammer,
   Shield,
+  Skull,
   Sparkles,
   Swords,
   Users,
   X,
 } from 'lucide-react';
+import { CardArt } from './CardArt';
 import {
   AccionPueblo,
+  BrilloEscena,
   CARTAS,
   Carril,
   ClaveJoya,
@@ -46,9 +49,9 @@ import {
 } from '../game';
 import {
   CastleJewelState,
+  ForestTreePlacement,
   SharedSceneMats,
   buildArrowProjectile,
-  buildAstralTree,
   buildAstrolabeRing,
   buildBrazierPillar,
   buildCastle,
@@ -59,6 +62,7 @@ import {
   buildGardenProps,
   buildGreekAltar,
   buildLegendaryGuardian,
+  buildOctagonalForest,
   buildOrnateBridge,
   buildSlashArc,
   buildTowerBoltProjectile,
@@ -110,7 +114,78 @@ export interface Arena3DProps {
   onAjustarBonoPreDespliegue?: (tipo: 'aumento' | 'proteccion', delta: number) => void;
   onCancelarModo: () => void;
   onPasarTurno: () => void;
+  particulasActivas?: boolean;
+  reducirAnimaciones?: boolean;
+  brilloEscena?: BrilloEscena;
+  barajaAbierta?: boolean;
+  camaraDinamica?: boolean;
+  pausado?: boolean;
+  onToggleCamaraDinamica?: () => void;
 }
+
+const EXPOSICION_POR_BRILLO: Record<BrilloEscena, { exposure: number; lightScale: number }> = {
+  bajo: { exposure: 0.72, lightScale: 0.72 },
+  medio: { exposure: 0.88, lightScale: 0.82 },
+  alto: { exposure: 1.06, lightScale: 1.0 },
+};
+
+/** Genera posiciones deterministas para el bosque octogonal evitando carriles, castillos, altares y visual frontal sur. */
+function generarPosicionesBosqueOctogonal(): ForestTreePlacement[] {
+  const out: ForestTreePlacement[] = [];
+  let seed = 42197;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Ecuación exacta de octógono regular rotado π/8 (apotema = R * cos(π/8))
+  const radioOct = 15.2;
+  const apotema = radioOct * Math.cos(Math.PI / 8) - 0.75; // margen para que las copas no floten fuera
+  const dentroOctogono = (x: number, z: number) => {
+    const ax = Math.abs(x);
+    const az = Math.abs(z);
+    if (ax > apotema || az > apotema) return false;
+    return (ax + az) * Math.SQRT1_2 <= apotema;
+  };
+
+  const zonaLibre = (x: number, z: number) => {
+    // Rectángulo central de combate + castillos + edificios + jardines
+    if (Math.abs(x) < 7.45 && Math.abs(z) < 10.6) return true;
+    // Dos altares monumentales griegos (con margen alrededor de mármol y columnas)
+    if (Math.abs(x - -10.55) < 3.45 && Math.abs(z) < 3.85) return true;
+    if (Math.abs(x - 10.55) < 3.45 && Math.abs(z) < 3.85) return true;
+    // Desembocadura del río morado
+    if (Math.abs(z) < 1.65 && Math.abs(x) < 8.4) return true;
+    // Despeje frontal sur (+Z) para que la cámara nunca quede tapada por copas altas
+    if (z > 8.6 && Math.abs(x) < 6.4) return true;
+    return false;
+  };
+
+  // Cuadrícula perturbada densa sobre el octógono
+  const step = 1.52;
+  for (let gx = -13.6; gx <= 13.6; gx += step) {
+    for (let gz = -13.6; gz <= 13.6; gz += step) {
+      const x = gx + (rand() - 0.5) * 0.85;
+      const z = gz + (rand() - 0.5) * 0.85;
+      if (!dentroOctogono(x, z)) continue;
+      if (zonaLibre(x, z)) continue;
+      // Árboles más bajos cerca del borde sur para preservar la vista táctica
+      const esSurBorde = z > 5.5 && Math.abs(x) < 9.5;
+      const baseScale = esSurBorde ? 0.62 + rand() * 0.22 : 0.78 + rand() * 0.36;
+      out.push({
+        x,
+        z,
+        scale: baseScale,
+        rotY: rand() * Math.PI * 2,
+        tint: (rand() - 0.5) * 0.18,
+      });
+    }
+  }
+
+  return out;
+}
+
+const BOSQUE_OCTOGONAL_PLACEMENTS = generarPosicionesBosqueOctogonal();
 
 type PresetCamara = 'tactica' | 'cercana' | 'baja';
 
@@ -118,10 +193,54 @@ const PRESETS_CAMARA: Record<
   PresetCamara,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  tactica: { pos: [0, 17.8, 21.8], target: [0, 0.2, 0.2] },
-  cercana: { pos: [0, 11.8, 14.2], target: [0, 0.5, 1.2] },
-  baja: { pos: [7.2, 8.6, 18.2], target: [0, 0.9, -0.4] },
+  tactica: { pos: [0, 18.6, 12.2], target: [0, 0.2, 0.7] },
+  cercana: { pos: [-5.4, 5.8, 4.8], target: [0, 0.6, 0.0] },
+  baja: { pos: [9.2, 6.4, 8.8], target: [0, 0.85, -0.3] },
 };
+
+const CAMARA_CARRILES_PROPIOS = {
+  pos: [0, 15.8, 8.8] as [number, number, number],
+  target: [0, 0.25, 2.5] as [number, number, number],
+};
+
+const CAMARA_CARRILES_RIVAL = {
+  pos: [0, 13.6, 6.2] as [number, number, number],
+  target: [0, 0.3, -2.2] as [number, number, number],
+};
+
+/** Garantiza que el castillo del jugador (0, 0..5.9, 7.45) nunca quede entre la cámara y la acción. */
+function evitarCastilloJugador(
+  pos: THREE.Vector3,
+  target: THREE.Vector3,
+  sideSign: number
+): THREE.Vector3 {
+  const out = pos.clone();
+  const castilloZ = 7.45;
+  const castilloHalfW = 3.1;
+  const castilloMaxY = 6.9;
+
+  // 1. Evitar que la cámara quede dentro o pegada detrás del castillo
+  if (Math.abs(out.x) < castilloHalfW + 0.3 && out.z > 5.3 && out.z < 10.8 && out.y < castilloMaxY + 0.4) {
+    out.x = sideSign * 5.4;
+    out.y = Math.max(out.y, 5.8);
+  }
+
+  // 2. Evitar que la línea de visión atraviese la silueta del castillo
+  const dz = out.z - target.z;
+  if (Math.abs(dz) > 0.01) {
+    const t = (out.z - castilloZ) / dz;
+    if (t > 0 && t < 1) {
+      const rayX = THREE.MathUtils.lerp(out.x, target.x, t);
+      const rayY = THREE.MathUtils.lerp(out.y, target.y, t);
+      if (Math.abs(rayX) < castilloHalfW && rayY < castilloMaxY) {
+        out.x = sideSign * Math.max(5.6, Math.abs(out.x));
+        out.y = Math.max(out.y, 6.6);
+      }
+    }
+  }
+
+  return out;
+}
 
 const LANES_X: Record<Carril, number> = {
   0: -3.4,
@@ -135,10 +254,37 @@ const EDIFICIOS_POS: Record<NombreEdificio, number> = {
   'Campo de entrenamiento': 3.75,
 };
 
-function labelEdificioCorto(ed: NombreEdificio): string {
-  if (ed === 'Taller del Enano') return 'Taller';
-  if (ed === 'Catedral') return 'Catedral';
-  return 'Entreno';
+function laneFormationOffsets(
+  count: number,
+  signoZ: number,
+  tieneGuardiaAlFrente: boolean
+): { x: number; z: number }[] {
+  if (count <= 1) return [{ x: 0, z: 0 }];
+  if (count === 2) {
+    if (tieneGuardiaAlFrente) {
+      return [
+        { x: 0, z: -signoZ * 0.92 },
+        { x: 0, z: signoZ * 0.46 },
+      ];
+    }
+    return [
+      { x: -0.84, z: 0 },
+      { x: 0.84, z: 0 },
+    ];
+  }
+  if (count === 3) {
+    // Formación en triángulo: vértice frontal mirando al río/rival (Guardián cubriendo ocupa el vértice)
+    return [
+      { x: 0, z: -signoZ * 0.96 },
+      { x: -1.04, z: signoZ * 0.56 },
+      { x: 1.04, z: signoZ * 0.56 },
+    ];
+  }
+  const rowXs = spreadOffsets(count, 1.02);
+  return rowXs.map((x, i) => ({
+    x,
+    z: i % 2 === 0 ? -signoZ * 0.62 : signoZ * 0.58,
+  }));
 }
 
 function crearAnilloSeleccion(colorHex: number, radio: number, opacidad = 0.92): THREE.Mesh {
@@ -282,15 +428,36 @@ interface ProjectileAnim {
   colorHex: number;
   esHada: boolean;
   esTorreAuto?: boolean;
+  isEmpower?: boolean;
+  empowerText?: string;
+  empowerColorStr?: string;
 }
 
 interface ImpactEffect {
-  kind: 'ring' | 'slash' | 'spark' | 'text' | 'flash';
+  kind: 'ring' | 'slash' | 'spark' | 'text' | 'flash' | 'pillar' | 'beam' | 'shard';
   mesh: THREE.Object3D;
   velocity?: THREE.Vector3;
   startedAt: number;
   durationMs: number;
   baseScale?: number;
+}
+
+interface UnitMetaInfo {
+  nombre: string;
+  idCarta: IdCarta;
+  esRival: boolean;
+}
+
+interface KillFeedEntry {
+  uid: number;
+  atacanteId: IdCarta;
+  atacanteNombre: string;
+  atacanteEsRival: boolean;
+  victimaId: IdCarta | null;
+  victimaNombre: string;
+  victimaEsRival: boolean;
+  danio: number;
+  esTorreAuto?: boolean;
 }
 
 interface ShakeAnim {
@@ -339,19 +506,36 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
     onAjustarBonoPreDespliegue,
     onCancelarModo,
     onPasarTurno,
+    particulasActivas = true,
+    reducirAnimaciones = false,
+    brilloEscena = 'medio',
+    barajaAbierta = false,
+    camaraDinamica = true,
+    pausado = false,
+    onToggleCamaraDinamica,
   } = props;
 
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const floorMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const outerGroundMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const starsRef = useRef<THREE.Points | null>(null);
   const keyLightRef = useRef<THREE.DirectionalLight | null>(null);
   const hemiLightRef = useRef<THREE.HemisphereLight | null>(null);
   const rimLightRef = useRef<THREE.DirectionalLight | null>(null);
   const riverLightRef = useRef<THREE.PointLight | null>(null);
   const altarLeftLightRef = useRef<THREE.PointLight | null>(null);
   const altarRightLightRef = useRef<THREE.PointLight | null>(null);
+  const baseLightIntsRef = useRef({
+    key: 1.85,
+    hemi: 0.78,
+    rim: 0.85,
+    river: 4.2,
+    altar: 3.4,
+  });
   const boardGroupRef = useRef<THREE.Group | null>(null);
   const decorGroupRef = useRef<THREE.Group | null>(null);
   const vfxGroupRef = useRef<THREE.Group | null>(null);
@@ -359,9 +543,24 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
   const riverMotesRef = useRef<THREE.Points | null>(null);
   const riverMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const matsRef = useRef<SharedSceneMats | null>(null);
+  const settingsRef = useRef({
+    particulasActivas,
+    reducirAnimaciones,
+    brilloEscena,
+    camaraDinamica,
+    pausado,
+  });
+  settingsRef.current = {
+    particulasActivas,
+    reducirAnimaciones,
+    brilloEscena,
+    camaraDinamica,
+    pausado,
+  };
 
-  // Registro de posiciones exactas para animaciones (sobrevive incluso si la unidad muere)
+  // Registro de posiciones exactas y metadatos para animaciones (sobrevive incluso si la unidad muere)
   const unitPositionsRef = useRef<Map<string, THREE.Vector3>>(new Map());
+  const unitMetaRef = useRef<Map<string, UnitMetaInfo>>(new Map());
   const meleeAnimRef = useRef<MeleeDashAnim | null>(null);
   const projectilesRef = useRef<ProjectileAnim[]>([]);
   const effectsRef = useRef<ImpactEffect[]>([]);
@@ -370,35 +569,136 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
   const lastAttackUidRef = useRef<number | null>(null);
   const prevCoversRef = useRef<Map<string, string>>(new Map());
   const prevLentRef = useRef<Map<string, string>>(new Map());
+  const prevBonusesRef = useRef<Map<string, { atq: number; esc: number; jugadorIndice: 0 | 1 }> | null>(null);
+  const timerKillFeedRef = useRef<number | null>(null);
+  const [ultimoKO, setUltimoKO] = useState<KillFeedEntry | null>(null);
 
   const camTransitionRef = useRef<{
     goalPos: THREE.Vector3;
     goalTarget: THREE.Vector3;
     active: boolean;
+    allowFreeAzimuth?: boolean;
   }>({
     goalPos: new THREE.Vector3(...PRESETS_CAMARA.tactica.pos),
     goalTarget: new THREE.Vector3(...PRESETS_CAMARA.tactica.target),
     active: false,
+    allowFreeAzimuth: false,
   });
+  const actionFocusRef = useRef<{
+    goalPos: THREE.Vector3;
+    goalTarget: THREE.Vector3;
+    holdUntilMs: number;
+    returning: boolean;
+    priority: 'summon' | 'combat';
+  } | null>(null);
+  const knownUnitUidsRef = useRef<Set<string> | null>(null);
+  const presetRef = useRef<PresetCamara>('tactica');
+  const modeCameraActiveRef = useRef(false);
 
   const callbacksRef = useRef(props);
   callbacksRef.current = props;
 
   const [preset, setPreset] = useState<PresetCamara>('tactica');
+  presetRef.current = preset;
   const [edificioAbierto, setEdificioAbierto] = useState<NombreEdificio | null>(null);
   const [menuCarrilAbierto, setMenuCarrilAbierto] = useState(false);
+  const [menuCamaraAbierto, setMenuCamaraAbierto] = useState(false);
   const [sinWebGL, setSinWebGL] = useState(false);
-
-  // Cerrar el submenú de cambio de carril al cambiar de modo o unidad
-  useEffect(() => {
-    setMenuCarrilAbierto(false);
-  }, [modo]);
 
   const humano = estado.jugadores[0];
   const rival = estado.jugadores[1];
   const diaActual = esDia(estado);
   const esMiTurno = estado.subfase === 'JUGANDO' && estado.activo === 0;
   const hayModo = modo.tipo !== 'NINGUNO';
+
+  const uidUnidadSeleccionada =
+    modo.tipo === 'ATACAR' || modo.tipo === 'DIVIDIR_GEMELOS'
+      ? modo.uidAtacante
+      : modo.tipo === 'CUBRIR'
+        ? modo.uidProtector
+        : modo.tipo === 'UNIR_GEMELOS'
+          ? modo.uidOrigen
+          : modo.tipo === 'MARTILLO'
+            ? modo.uidOrin
+            : null;
+
+  // Cerrar el submenú de cambio de carril al cambiar de modo o unidad
+  useEffect(() => {
+    setMenuCarrilAbierto(false);
+  }, [modo]);
+
+  // Al seleccionar unidad en el campo, encuadrar la cámara detrás de ella con buen margen; al usar carta, mostrar carriles
+  useEffect(() => {
+    if (uidUnidadSeleccionada) {
+      const unidad = estado.jugadores[0].soldados.find((s) => s.uid === uidUnidadSeleccionada);
+      const posRef = unitPositionsRef.current.get(uidUnidadSeleccionada);
+      const ux = posRef ? posRef.x : unidad ? LANES_X[unidad.carril] : 0;
+      const uz = posRef ? posRef.z : unidad?.avanzado ? -1.4 : 2.6;
+      const sideSign = ux >= 0 ? 1 : -1;
+      const offsetLateral = Math.abs(ux) < 0.5 ? 1.15 : sideSign * 0.95;
+
+      const goalTarget = new THREE.Vector3(
+        THREE.MathUtils.clamp(ux * 0.78, -4.2, 4.2),
+        0.85,
+        THREE.MathUtils.clamp(uz - 4.0, -6.5, 4.2)
+      );
+      const rawPos = new THREE.Vector3(
+        THREE.MathUtils.clamp(ux + offsetLateral, -9.8, 9.8),
+        6.8,
+        THREE.MathUtils.clamp(uz + 7.2, 1.5, 13.4)
+      );
+      const goalPos = evitarCastilloJugador(rawPos, goalTarget, sideSign);
+
+      modeCameraActiveRef.current = true;
+      if (!actionFocusRef.current || actionFocusRef.current.priority !== 'combat' || actionFocusRef.current.returning) {
+        actionFocusRef.current = null;
+        camTransitionRef.current = {
+          goalPos,
+          goalTarget,
+          active: true,
+          allowFreeAzimuth: true,
+        };
+      }
+      return;
+    }
+
+    const modoCarrilesPropios =
+      modo.tipo === 'DESPLEGAR' ||
+      modo.tipo === 'HADA' ||
+      modo.tipo === 'TRIBUTO' ||
+      modo.tipo === 'TRASCENDER_CARTA' ||
+      modo.tipo === 'JOYA' ||
+      modo.tipo === 'PRESTADA';
+    const modoCarrilesRival = modo.tipo === 'ARIETE' || modo.tipo === 'SOPOR';
+
+    if (modoCarrilesPropios || modoCarrilesRival) {
+      const targetPreset = modoCarrilesRival ? CAMARA_CARRILES_RIVAL : CAMARA_CARRILES_PROPIOS;
+      modeCameraActiveRef.current = true;
+      if (!actionFocusRef.current || actionFocusRef.current.priority !== 'combat' || actionFocusRef.current.returning) {
+        actionFocusRef.current = null;
+        camTransitionRef.current = {
+          goalPos: new THREE.Vector3(...targetPreset.pos),
+          goalTarget: new THREE.Vector3(...targetPreset.target),
+          active: true,
+          allowFreeAzimuth: false,
+        };
+      }
+      return;
+    }
+
+    if (modeCameraActiveRef.current && modo.tipo === 'NINGUNO') {
+      modeCameraActiveRef.current = false;
+      if (!actionFocusRef.current) {
+        const base = PRESETS_CAMARA[presetRef.current];
+        camTransitionRef.current = {
+          goalPos: new THREE.Vector3(...base.pos),
+          goalTarget: new THREE.Vector3(...base.target),
+          active: true,
+          allowFreeAzimuth: false,
+        };
+      }
+    }
+  }, [modo.tipo, uidUnidadSeleccionada]);
 
   const tributosAtaque = useMemo(
     () =>
@@ -523,19 +823,131 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
     }
 
     // Número flotante de daño (`-6`, `-3`, `KO`) con rebote pop
-    const label = esMuerte ? `-${danio} KO!` : danio > 0 ? `-${danio}` : 'BLOQ';
+    const label = esMuerte ? `☠ -${danio} KO` : danio > 0 ? `-${danio}` : 'BLOQ';
     const textSprite = buildDamageNumberSprite(
       label,
-      esMuerte ? '#ff6b6b' : danio > 0 ? '#ffe066' : '#93c5fd'
+      esMuerte ? '#ff4d6d' : danio > 0 ? '#ffe066' : '#93c5fd'
     );
-    textSprite.position.set(pos.x, 2.55, pos.z);
+    textSprite.position.set(pos.x, 2.7, pos.z);
     vfx.add(textSprite);
     effectsRef.current.push({
       kind: 'text',
       mesh: textSprite,
       startedAt: now,
-      durationMs: 900,
-      baseScale: esMuerte ? 1.25 : 1.05,
+      durationMs: esMuerte ? 1350 : 900,
+      baseScale: esMuerte ? 1.4 : 1.05,
+    });
+
+    // Secuencia dramática de muerte: pilar de alma, fragmentos cayendo y estallido espectral
+    if (esMuerte) {
+      const deathColor = colorHex === 0xff4d6d ? 0xff3355 : 0xff6b81;
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.92, 6.2, 16, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: deathColor,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      pillar.position.set(pos.x, 3.1, pos.z);
+      vfx.add(pillar);
+      effectsRef.current.push({
+        kind: 'pillar',
+        mesh: pillar,
+        startedAt: now,
+        durationMs: 1150,
+        baseScale: 1,
+      });
+
+      const shardGeo = new THREE.OctahedronGeometry(0.24, 0);
+      for (let si = 0; si < 12; si++) {
+        const shardMat = new THREE.MeshBasicMaterial({
+          color: si % 3 === 0 ? 0xffffff : si % 3 === 1 ? deathColor : 0x991b1b,
+          transparent: true,
+          opacity: 0.95,
+          depthWrite: false,
+        });
+        const shard = new THREE.Mesh(shardGeo.clone(), shardMat);
+        shard.position.set(
+          pos.x + (Math.random() - 0.5) * 0.55,
+          0.7 + Math.random() * 1.1,
+          pos.z + (Math.random() - 0.5) * 0.55
+        );
+        const ang = (si / 12) * Math.PI * 2 + Math.random() * 0.4;
+        const spd = 1.6 + Math.random() * 2.4;
+        vfx.add(shard);
+        effectsRef.current.push({
+          kind: 'shard',
+          mesh: shard,
+          velocity: new THREE.Vector3(
+            Math.cos(ang) * spd,
+            4.2 + Math.random() * 3.1,
+            Math.sin(ang) * spd
+          ),
+          startedAt: now,
+          durationMs: 1050 + Math.random() * 250,
+        });
+      }
+    }
+  };
+
+  /** Dibuja un rayo/rastro luminoso claro conectando al atacante con la carta caída y resalta al atacante. */
+  const spawnKillerLink = (
+    fromPos: THREE.Vector3,
+    toPos: THREE.Vector3,
+    atacanteEsRival: boolean
+  ) => {
+    const vfx = vfxGroupRef.current;
+    if (!vfx) return;
+    const now = performance.now();
+    const beamColor = atacanteEsRival ? 0xff4d6d : 0xfacc15;
+    const mid = new THREE.Vector3().lerpVectors(fromPos, toPos, 0.5);
+    mid.y += 2.35;
+    const curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(fromPos.x, 1.35, fromPos.z),
+      mid,
+      new THREE.Vector3(toPos.x, 1.15, toPos.z)
+    );
+    const beam = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 22, 0.095, 8, false),
+      new THREE.MeshBasicMaterial({
+        color: beamColor,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+      })
+    );
+    beam.renderOrder = 25;
+    vfx.add(beam);
+    effectsRef.current.push({
+      kind: 'beam',
+      mesh: beam,
+      startedAt: now,
+      durationMs: 1650,
+    });
+
+    // Anillo pulsante brillante alrededor del atacante para identificarlo de un vistazo
+    const killerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 1.12, 32),
+      new THREE.MeshBasicMaterial({
+        color: beamColor,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    killerRing.rotation.x = -Math.PI / 2;
+    killerRing.position.set(fromPos.x, 0.14, fromPos.z);
+    vfx.add(killerRing);
+    effectsRef.current.push({
+      kind: 'ring',
+      mesh: killerRing,
+      startedAt: now,
+      durationMs: 1650,
+      baseScale: 1.55,
     });
   };
 
@@ -571,6 +983,64 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
       ad.atacanteId === 'brisol' ||
       ad.atacanteId === 'nyra' ||
       ad.atacanteId === 'lunet';
+
+    const aliveNow = new Set<string>();
+    humano.soldados.forEach((s) => aliveNow.add(s.uid));
+    humano.defensas.forEach((d) => {
+      if (d.pv > 0) aliveNow.add(d.uid);
+    });
+    rival.soldados.forEach((s) => aliveNow.add(s.uid));
+    rival.defensas.forEach((d) => {
+      if (d.pv > 0) aliveNow.add(d.uid);
+    });
+
+    const primaryDied = Boolean(
+      ad.objetivoUid && (!aliveNow.has(ad.objetivoUid) || (ad.esMuerte && ad.objetivoSecundarioUid === undefined))
+    );
+    const secondaryDied = Boolean(
+      ad.objetivoSecundarioUid && !aliveNow.has(ad.objetivoSecundarioUid)
+    );
+    const anyDeath = primaryDied || secondaryDied || ad.esMuerte;
+
+    // Mostrar vínculo visual atacante -> víctima y banner claro de eliminación cuando muere una carta
+    if (anyDeath && (ad.objetivoUid || ad.objetivoSecundarioUid)) {
+      const deadUid = primaryDied ? ad.objetivoUid : secondaryDied ? ad.objetivoSecundarioUid ?? null : ad.objetivoUid;
+      if (deadUid) {
+        const deadMeta = unitMetaRef.current.get(deadUid);
+        const killerMeta = unitMetaRef.current.get(ad.atacanteUid);
+        const natAtq = ad.esRival ? NATURALEZA_LIDER[rival.lider] : NATURALEZA_LIDER[humano.lider];
+        const killerName = ad.esTorreAuto
+          ? 'Torre vigía'
+          : killerMeta?.nombre ?? nombreCarta(ad.atacanteId, natAtq);
+        const deadName = deadMeta?.nombre ?? 'Unidad';
+        const deadDmg = deadUid === ad.objetivoSecundarioUid ? (ad.danioSecundario ?? ad.danio) : ad.danio;
+        const deadPos = resolverDestino(deadUid);
+
+        spawnKillerLink(fromPos, deadPos, ad.esRival);
+        if (primaryDied && secondaryDied && ad.objetivoSecundarioUid) {
+          spawnKillerLink(fromPos, resolverDestino(ad.objetivoSecundarioUid), ad.esRival);
+        }
+
+        const entry: KillFeedEntry = {
+          uid: ad.uid,
+          atacanteId: ad.atacanteId,
+          atacanteNombre: killerName,
+          atacanteEsRival: ad.esRival,
+          victimaId: deadMeta?.idCarta ?? null,
+          victimaNombre: deadName,
+          victimaEsRival: ad.defensorIndice === 1,
+          danio: deadDmg,
+          esTorreAuto: ad.esTorreAuto,
+        };
+        setUltimoKO(entry);
+        if (timerKillFeedRef.current !== null) {
+          window.clearTimeout(timerKillFeedRef.current);
+        }
+        timerKillFeedRef.current = window.setTimeout(() => {
+          setUltimoKO((curr) => (curr && curr.uid === entry.uid ? null : curr));
+        }, 3800);
+      }
+    }
 
     if (ad.esTorreAuto || ad.esProyectil || ad.atacanteId === 'lancero' || esHada) {
       // === PROYECTIL: DISPARO DE TORRE, FLECHAS (ARQUERO / GEMELOS) O BOLAS ASTRALES (HADA) ===
@@ -612,12 +1082,12 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
         });
       };
 
-      launch(ad.objetivoUid, ad.danio, ad.esMuerte && !ad.objetivoSecundarioUid, 0);
+      launch(ad.objetivoUid, ad.danio, primaryDied, 0);
       if (ad.objetivoSecundarioUid !== undefined) {
         launch(
           ad.objetivoSecundarioUid,
           ad.danioSecundario ?? ad.danio,
-          ad.esMuerte,
+          secondaryDied,
           75
         );
       }
@@ -651,15 +1121,109 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
         durationMs: 920,
         impactFired: false,
         danio: ad.danio,
-        esMuerte: ad.esMuerte,
+        esMuerte: primaryDied,
         esSolar: esSolarAtq,
+      };
+    }
+
+    // Cámara dinámica: encuadre cercano 3/4 sin que el castillo tape la visión
+    if (settingsRef.current.camaraDinamica && !settingsRef.current.reducirAnimaciones) {
+      const targetPos = resolverDestino(ad.objetivoUid);
+      const midX = THREE.MathUtils.clamp((fromPos.x + targetPos.x) * 0.5, -4.6, 4.6);
+      const midZ = THREE.MathUtils.clamp((fromPos.z + targetPos.z) * 0.5, -6.2, 6.2);
+      const span = Math.hypot(targetPos.x - fromPos.x, targetPos.z - fromPos.z);
+      const sideSign = midX >= 0 ? -1 : 1;
+      const isMelee = !(ad.esTorreAuto || ad.esProyectil || ad.atacanteId === 'lancero' || esHada);
+      const atacaCastilloPropio = ad.defensorIndice === 0 && !ad.objetivoUid;
+
+      let focusTarget: THREE.Vector3;
+      let focusPos: THREE.Vector3;
+      if (atacaCastilloPropio) {
+        // Enfocar desde el frente-lateral hacia la puerta del castillo del jugador
+        focusTarget = new THREE.Vector3(midX * 0.35, 1.45, 5.9);
+        focusPos = new THREE.Vector3(sideSign * 5.6, 5.4, 2.8);
+      } else {
+        const zoomDist = THREE.MathUtils.clamp(isMelee ? 5.6 + span * 0.34 : 7.0 + span * 0.4, 5.8, 10.6);
+        focusTarget = new THREE.Vector3(midX, isMelee ? 1.15 : 1.05, midZ);
+        const rawPos = new THREE.Vector3(
+          THREE.MathUtils.clamp(midX + sideSign * (isMelee ? 3.2 : 2.6), -10.5, 10.5),
+          isMelee ? 5.2 : 6.2,
+          THREE.MathUtils.clamp(midZ + zoomDist, 1.4, 15.2)
+        );
+        focusPos = evitarCastilloJugador(rawPos, focusTarget, sideSign);
+      }
+      camTransitionRef.current.active = false;
+      actionFocusRef.current = {
+        goalPos: focusPos,
+        goalTarget: focusTarget,
+        holdUntilMs: now + (isMelee ? 1600 : 1240),
+        returning: false,
+        priority: 'combat',
       };
     }
   }, [estado.ataqueDirecto, humano.lider, rival.lider]);
 
+  // Acercamiento suave cuando aparece una unidad nueva en el tablero (si no hay combate en curso)
+  useEffect(() => {
+    const allUnits: { uid: string; carril: Carril; esRival: boolean; esDefensa: boolean }[] = [];
+    for (const s of humano.soldados) allUnits.push({ uid: s.uid, carril: s.carril, esRival: false, esDefensa: false });
+    for (const d of humano.defensas) allUnits.push({ uid: d.uid, carril: d.carril, esRival: false, esDefensa: true });
+    for (const s of rival.soldados) allUnits.push({ uid: s.uid, carril: s.carril, esRival: true, esDefensa: false });
+    for (const d of rival.defensas) allUnits.push({ uid: d.uid, carril: d.carril, esRival: true, esDefensa: true });
+
+    const prev = knownUnitUidsRef.current;
+    const nextSet = new Set(allUnits.map((u) => u.uid));
+    knownUnitUidsRef.current = nextSet;
+
+    if (!prev || !settingsRef.current.camaraDinamica || settingsRef.current.reducirAnimaciones) return;
+    if (actionFocusRef.current && actionFocusRef.current.priority === 'combat' && !actionFocusRef.current.returning) {
+      return;
+    }
+
+    const nueva = allUnits.find((u) => !prev.has(u.uid));
+    if (!nueva) return;
+
+    const knownPos = unitPositionsRef.current.get(nueva.uid);
+    const ux = knownPos ? knownPos.x : LANES_X[nueva.carril];
+    const uz = knownPos ? knownPos.z : nueva.esRival ? (nueva.esDefensa ? -5.1 : -2.6) : (nueva.esDefensa ? 5.1 : 2.6);
+    const sideSign = ux >= 0 ? -1 : 1;
+
+    const focusTarget = new THREE.Vector3(THREE.MathUtils.clamp(ux, -4.8, 4.8), 1.0, THREE.MathUtils.clamp(uz, -5.8, 5.8));
+    const rawPos = new THREE.Vector3(
+      THREE.MathUtils.clamp(ux + sideSign * (nueva.esDefensa ? 4.4 : 2.6), -10.0, 10.0),
+      nueva.esDefensa ? 6.6 : 5.8,
+      THREE.MathUtils.clamp(nueva.esDefensa && !nueva.esRival ? uz - 0.6 : uz + 6.4, 2.2, 13.8)
+    );
+    const focusPos = evitarCastilloJugador(rawPos, focusTarget, sideSign);
+
+    camTransitionRef.current.active = false;
+    actionFocusRef.current = {
+      goalPos: focusPos,
+      goalTarget: focusTarget,
+      holdUntilMs: performance.now() + 980,
+      returning: false,
+      priority: 'summon',
+    };
+  }, [humano.soldados, humano.defensas, rival.soldados, rival.defensas]);
+
+  // Cancelar zoom activo si el usuario desactiva cámara dinámica
+  useEffect(() => {
+    if (!camaraDinamica && actionFocusRef.current) {
+      actionFocusRef.current = null;
+      camTransitionRef.current = {
+        goalPos: new THREE.Vector3(...PRESETS_CAMARA[presetRef.current].pos),
+        goalTarget: new THREE.Vector3(...PRESETS_CAMARA[presetRef.current].target),
+        active: true,
+      };
+    }
+  }, [camaraDinamica]);
+
   // Cambiar cámara con transición suave
   const aplicarPreset = (p: PresetCamara) => {
     setPreset(p);
+    presetRef.current = p;
+    modeCameraActiveRef.current = false;
+    actionFocusRef.current = null;
     camTransitionRef.current = {
       goalPos: new THREE.Vector3(...PRESETS_CAMARA[p].pos),
       goalTarget: new THREE.Vector3(...PRESETS_CAMARA[p].target),
@@ -695,15 +1259,20 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
       isSoftwareGl = false;
     }
 
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      isSoftwareGl
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, settingsRef.current.particulasActivas ? 1.5 : 1.25)
+    );
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.24;
+    renderer.toneMappingExposure = EXPOSICION_POR_BRILLO[settingsRef.current.brilloEscena].exposure;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    rendererRef.current = renderer;
 
-    const w = Math.max(container.clientWidth, 320);
-    const h = Math.max(container.clientHeight, 320);
+    const w = Math.max(container.clientWidth, 200);
+    const h = Math.max(container.clientHeight, 200);
     renderer.setSize(w, h);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -730,11 +1299,11 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
     controls.target.set(...PRESETS_CAMARA.tactica.target);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minPolarAngle = 0.45;
-    controls.maxPolarAngle = 1.15;
-    controls.minAzimuthAngle = -0.7;
-    controls.maxAzimuthAngle = 0.7;
-    controls.minDistance = 11.5;
+    controls.minPolarAngle = 0.42;
+    controls.maxPolarAngle = 1.22;
+    controls.minAzimuthAngle = -1.1;
+    controls.maxAzimuthAngle = 1.1;
+    controls.minDistance = 5.5;
     controls.maxDistance = 30;
     controls.enablePan = false;
     controls.update();
@@ -742,23 +1311,25 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
 
     const stopCamTransition = () => {
       camTransitionRef.current.active = false;
+      actionFocusRef.current = null;
     };
     controls.addEventListener('start', stopCamTransition);
 
-    // Iluminación épica de alto contraste + luces puntuales en el río morado cósmico y ambos altares
-    const hemi = new THREE.HemisphereLight(0xe0ecff, 0x3b2442, 1.15);
+    // Iluminación atmosférica equilibrada (sin quemar blancos ni dorados)
+    const initLightScale = EXPOSICION_POR_BRILLO[settingsRef.current.brilloEscena].lightScale;
+    const hemi = new THREE.HemisphereLight(0xd8e6ff, 0x2c1b33, 0.78 * initLightScale);
     scene.add(hemi);
     hemiLightRef.current = hemi;
 
-    const key = new THREE.DirectionalLight(0xfff1cc, 2.35);
+    const key = new THREE.DirectionalLight(0xffebc2, 1.85 * initLightScale);
     key.position.set(12, 24, 13);
     if (!isSoftwareGl) {
       key.castShadow = true;
       key.shadow.mapSize.set(1024, 1024);
       key.shadow.camera.near = 2;
       key.shadow.camera.far = 58;
-      key.shadow.camera.left = -16;
-      key.shadow.camera.right = 16;
+      key.shadow.camera.left = -18;
+      key.shadow.camera.right = 18;
       key.shadow.camera.top = 18;
       key.shadow.camera.bottom = -18;
       key.shadow.bias = -0.0005;
@@ -766,22 +1337,22 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
     scene.add(key);
     keyLightRef.current = key;
 
-    const rim = new THREE.DirectionalLight(0x93c5fd, 1.25);
+    const rim = new THREE.DirectionalLight(0x88b8f0, 0.85 * initLightScale);
     rim.position.set(-11, 14, -14);
     scene.add(rim);
     rimLightRef.current = rim;
 
-    const riverLight = new THREE.PointLight(0xa855f7, 6.2, 20, 1.45);
+    const riverLight = new THREE.PointLight(0x9333ea, 4.2 * initLightScale, 20, 1.45);
     riverLight.position.set(0, 2.2, 0);
     scene.add(riverLight);
     riverLightRef.current = riverLight;
 
-    const altarLeftLight = new THREE.PointLight(0xffb347, 5.4, 16, 1.4);
+    const altarLeftLight = new THREE.PointLight(0xf5a642, 3.4 * initLightScale, 16, 1.45);
     altarLeftLight.position.set(-10.2, 5.2, 0);
     scene.add(altarLeftLight);
     altarLeftLightRef.current = altarLeftLight;
 
-    const altarRightLight = new THREE.PointLight(0x7dd3fc, 5.4, 16, 1.4);
+    const altarRightLight = new THREE.PointLight(0x70c4f0, 3.4 * initLightScale, 16, 1.45);
     altarRightLight.position.set(10.2, 5.2, 0);
     scene.add(altarRightLight);
     altarRightLightRef.current = altarRightLight;
@@ -790,9 +1361,45 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
     matsRef.current = mats;
 
     const stars = crearCieloEstrellado();
+    stars.visible = settingsRef.current.particulasActivas;
     scene.add(stars);
+    starsRef.current = stars;
 
-    // Isla flotante principal con mapas PBR realistas (color, relieve y rugosidad)
+    // Isla octogonal boscosa principal con terraza central de combate ligeramente elevada (evita Z-fighting)
+    const outerGroundMat = new THREE.MeshStandardMaterial({
+      color: 0x294a36,
+      roughness: 0.94,
+      metalness: 0.04,
+    });
+    outerGroundMatRef.current = outerGroundMat;
+
+    const octagonSlab = new THREE.Mesh(
+      new THREE.CylinderGeometry(15.2, 15.55, 0.86, 8),
+      outerGroundMat
+    );
+    octagonSlab.rotation.y = Math.PI / 8;
+    octagonSlab.position.y = -0.47; // cara superior en y = -0.04
+    octagonSlab.receiveShadow = true;
+    scene.add(octagonSlab);
+
+    const rimMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(15.68, 15.9, 0.44, 8),
+      new THREE.MeshStandardMaterial({ color: 0x332d45, roughness: 0.72, metalness: 0.24 })
+    );
+    rimMesh.rotation.y = Math.PI / 8;
+    rimMesh.position.y = -0.88;
+    scene.add(rimMesh);
+
+    const cliffBase = new THREE.Mesh(
+      new THREE.ConeGeometry(15.1, 6.4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x1d2036, roughness: 0.94, metalness: 0.05 })
+    );
+    cliffBase.rotation.x = Math.PI;
+    cliffBase.rotation.y = Math.PI / 8;
+    cliffBase.position.y = -4.2;
+    scene.add(cliffBase);
+
+    // Arena táctica central con mapas PBR realistas (cara superior exacta y = 0.0)
     const floorMaps = createArenaFloorMaps(true);
     const floorMat = new THREE.MeshStandardMaterial({
       map: floorMaps.map,
@@ -800,37 +1407,27 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
       bumpScale: 0.085,
       roughnessMap: floorMaps.roughnessMap,
       roughness: 0.94,
-      metalness: 0.06,
+      metalness: 0.05,
     });
     floorMatRef.current = floorMat;
 
-    const arenaSlab = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.85, 21.8), floorMat);
-    arenaSlab.position.y = -0.425;
-    arenaSlab.receiveShadow = true;
-    scene.add(arenaSlab);
+    const arenaCourt = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.08, 21.4), floorMat);
+    arenaCourt.position.y = -0.04;
+    arenaCourt.receiveShadow = true;
+    scene.add(arenaCourt);
 
-    const rimMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(15.85, 0.48, 22.45),
-      new THREE.MeshStandardMaterial({ color: 0x3b334f, roughness: 0.68, metalness: 0.3 })
-    );
-    rimMesh.position.y = -0.78;
-    scene.add(rimMesh);
-
-    const cliffBase = new THREE.Mesh(
-      new THREE.ConeGeometry(11.6, 5.8, 8),
-      new THREE.MeshStandardMaterial({ color: 0x22263e, roughness: 0.92, metalness: 0.06 })
-    );
-    cliffBase.rotation.x = Math.PI;
-    cliffBase.rotation.y = Math.PI / 8;
-    cliffBase.position.y = -3.82;
-    scene.add(cliffBase);
+    // Bordillo de piedra enmarcando el patio de combate sobre la tierra boscosa
+    const courtTrimMat = new THREE.MeshStandardMaterial({ color: 0x3d384f, roughness: 0.72, metalness: 0.2 });
+    const courtTrim = new THREE.Mesh(new THREE.BoxGeometry(15.32, 0.06, 21.72), courtTrimMat);
+    courtTrim.position.y = -0.055;
+    scene.add(courtTrim);
 
     // Río mágico animado que fluye entre los dos altares griegos (puramente estético)
     const riverTex = createMagicalRiverTexture(0);
     const riverMat = new THREE.MeshBasicMaterial({
       map: riverTex,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.84,
       depthWrite: false,
     });
     riverMatRef.current = riverMat;
@@ -846,9 +1443,9 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
       const bankGlow = new THREE.Mesh(
         new THREE.PlaneGeometry(16.4, 0.16),
         new THREE.MeshBasicMaterial({
-          color: 0xe879f9,
+          color: 0xd975e8,
           transparent: true,
-          opacity: 0.45,
+          opacity: 0.34,
           depthWrite: false,
         })
       );
@@ -858,37 +1455,20 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
       scene.add(bankGlow);
     });
 
-    // Pilares perimetrales en las 4 esquinas del jardín trasero
-    [
-      [-7.4, -10.55],
-      [7.4, -10.55],
-      [-7.4, 10.55],
-      [7.4, 10.55],
-    ].forEach(([cx, cz]) => {
-      const turret = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.68, 0.82, 1.85, 8),
-        mats.darkSteel
-      );
-      turret.position.set(cx, 0.65, cz);
-      turret.castShadow = true;
-      scene.add(turret);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.82, 0.72, 8), mats.gold);
-      cap.position.set(cx, 1.92, cz);
-      scene.add(cap);
-    });
-
     // Cristales flotantes instanciados
     const crystals = crearCristalesFlotantes(true);
+    crystals.visible = settingsRef.current.particulasActivas;
     scene.add(crystals);
     crystalsRef.current = crystals;
 
-    // Grupo de decoración temática (árboles, braseros, islas, astrolabio)
+    // Grupo de decoración temática (bosque octogonal, altares, braseros, islas, astrolabio)
     const decorGroup = new THREE.Group();
     scene.add(decorGroup);
     decorGroupRef.current = decorGroup;
 
     // Partículas sobre el río del Equinoccio
     const riverMotes = crearParticulasRio(true);
+    riverMotes.visible = settingsRef.current.particulasActivas;
     scene.add(riverMotes);
     riverMotesRef.current = riverMotes;
 
@@ -970,18 +1550,50 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
       rafId = requestAnimationFrame(animate);
 
       const dt = Math.min(clock.getDelta(), 0.05);
+      if (settingsRef.current.pausado) return;
       const t = clock.elapsedTime;
       const nowMs = performance.now();
       frameCount += 1;
 
-      if (camTransitionRef.current.active) {
-        camera.position.lerp(camTransitionRef.current.goalPos, Math.min(1, dt * 6.5));
-        controls.target.lerp(camTransitionRef.current.goalTarget, Math.min(1, dt * 6.5));
-        if (
-          camera.position.distanceTo(camTransitionRef.current.goalPos) < 0.06 &&
-          controls.target.distanceTo(camTransitionRef.current.goalTarget) < 0.06
-        ) {
-          camTransitionRef.current.active = false;
+      if (actionFocusRef.current) {
+        const af = actionFocusRef.current;
+        controls.minAzimuthAngle = -Infinity;
+        controls.maxAzimuthAngle = Infinity;
+        if (!af.returning) {
+          camera.position.lerp(af.goalPos, Math.min(1, dt * 5.2));
+          controls.target.lerp(af.goalTarget, Math.min(1, dt * 5.6));
+          if (nowMs >= af.holdUntilMs) {
+            af.returning = true;
+          }
+        } else {
+          const base = PRESETS_CAMARA[presetRef.current];
+          const retPos = new THREE.Vector3(...base.pos);
+          const retTarget = new THREE.Vector3(...base.target);
+          camera.position.lerp(retPos, Math.min(1, dt * 4.2));
+          controls.target.lerp(retTarget, Math.min(1, dt * 4.6));
+          if (camera.position.distanceTo(retPos) < 0.08 && controls.target.distanceTo(retTarget) < 0.08) {
+            actionFocusRef.current = null;
+            controls.minAzimuthAngle = -1.1;
+            controls.maxAzimuthAngle = 1.1;
+          }
+        }
+      } else {
+        if (camTransitionRef.current.allowFreeAzimuth) {
+          controls.minAzimuthAngle = -Infinity;
+          controls.maxAzimuthAngle = Infinity;
+        } else {
+          controls.minAzimuthAngle = -1.1;
+          controls.maxAzimuthAngle = 1.1;
+        }
+        if (camTransitionRef.current.active) {
+          camera.position.lerp(camTransitionRef.current.goalPos, Math.min(1, dt * 6.5));
+          controls.target.lerp(camTransitionRef.current.goalTarget, Math.min(1, dt * 6.5));
+          if (
+            camera.position.distanceTo(camTransitionRef.current.goalPos) < 0.06 &&
+            controls.target.distanceTo(camTransitionRef.current.goalTarget) < 0.06
+          ) {
+            camTransitionRef.current.active = false;
+          }
         }
       }
       controls.update();
@@ -998,16 +1610,20 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
         }
       }
 
-      // Decoraciones vivas
-      stars.rotation.y += dt * 0.012;
-      crystals.rotation.y = Math.sin(t * 0.16) * 0.09;
-      crystals.position.y = Math.sin(t * 0.85) * 0.28;
+      // Decoraciones vivas (respetando los ajustes de partículas y animaciones)
+      const { particulasActivas: partOn, reducirAnimaciones: redAnim } = settingsRef.current;
 
-      if (riverMatRef.current?.map) {
+      if (partOn && !redAnim) {
+        stars.rotation.y += dt * 0.012;
+        crystals.rotation.y = Math.sin(t * 0.16) * 0.09;
+        crystals.position.y = Math.sin(t * 0.85) * 0.28;
+      }
+
+      if (!redAnim && riverMatRef.current?.map) {
         riverMatRef.current.map.offset.x = (riverMatRef.current.map.offset.x + dt * 0.16) % 1;
       }
 
-      if (riverMotesRef.current) {
+      if (partOn && !redAnim && riverMotesRef.current) {
         const posArr = riverMotesRef.current.geometry.attributes.position.array as Float32Array;
         for (let i = 0; i < posArr.length; i += 3) {
           posArr[i] -= dt * 0.85;
@@ -1018,112 +1634,122 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
         riverMotesRef.current.geometry.attributes.position.needsUpdate = true;
       }
 
-      decorGroup.traverse((obj) => {
-        if (obj.name === 'brazier_flame') {
-          obj.scale.y = 0.88 + Math.sin(t * 11 + obj.position.x) * 0.2;
-          obj.scale.x = 0.94 + Math.cos(t * 9 + obj.id) * 0.12;
-        }
-        if (obj.name === 'altar_rune_ring') {
-          obj.rotation.z += dt * 0.32;
-        }
-        if (obj.name === 'astro_inner') {
-          obj.rotation.x += dt * 0.35;
-          obj.rotation.y += dt * 0.22;
-        }
-        if (obj.userData.skyIsland) {
-          obj.position.y = obj.userData.baseY + Math.sin(t * 0.6 + obj.userData.phaseOffset) * 0.45;
-          obj.rotation.y += dt * 0.08;
-        }
-      });
+      if (!redAnim) {
+        decorGroup.traverse((obj) => {
+          if (partOn && obj.name === 'brazier_flame') {
+            obj.scale.y = 0.88 + Math.sin(t * 11 + obj.position.x) * 0.2;
+            obj.scale.x = 0.94 + Math.cos(t * 9 + obj.id) * 0.12;
+          }
+          if (obj.name === 'altar_rune_ring') {
+            obj.rotation.z += dt * 0.32;
+          }
+          if (obj.name === 'astro_inner') {
+            obj.rotation.x += dt * 0.35;
+            obj.rotation.y += dt * 0.22;
+          }
+          if (obj.userData.skyIsland) {
+            obj.position.y = obj.userData.baseY + Math.sin(t * 0.6 + obj.userData.phaseOffset) * 0.45;
+            obj.rotation.y += dt * 0.08;
+          }
+        });
+      }
 
       // Animaciones vivas sobre piezas + COREOGRAFÍA PERSONA 3
       const melee = meleeAnimRef.current;
       let activeMeleeDone = false;
 
       boardGroup.traverse((obj) => {
-        if (obj.name === 'crystal_orb') {
-          obj.rotation.y += dt * 1.4;
-          obj.position.y = 5.88 + Math.sin(t * 2.4) * 0.14;
-        }
-        if (obj.name === 'crystal_ring') {
-          obj.rotation.z += dt * 1.1;
-          obj.position.y = 5.88 + Math.sin(t * 2.4) * 0.14;
-        }
-        if (obj.name === 'castle_active_gem_ring') {
-          const gs = 1 + Math.sin(t * 3.8) * 0.12;
-          obj.scale.set(gs, gs, 1);
-        }
-        if (obj.name === 'floating_gem') {
-          obj.rotation.y += dt * 2.1;
-          obj.position.y = 0.86 + Math.sin(t * 3.0) * 0.06;
-        }
-        if (obj.name === 'flag') {
-          obj.rotation.y = Math.sin(t * 3.2 + (obj.userData.phaseOffset ?? 0)) * 0.28;
-        }
-        if (obj.name === 'cape') {
-          obj.rotation.x = 0.2 + Math.sin(t * 2.6 + (obj.userData.phaseOffset ?? 0)) * 0.08;
-        }
-        if (obj.name === 'wing_l') {
-          obj.rotation.y = Math.sin(t * 14 + (obj.userData.phaseOffset ?? 0)) * 0.55;
-        }
-        if (obj.name === 'wing_r') {
-          obj.rotation.y = -Math.sin(t * 14 + (obj.userData.phaseOffset ?? 0)) * 0.55;
-        }
-        if (obj.name === 'cosmic_ring') {
-          obj.rotation.z += dt * 0.85;
-        }
-        if (obj.name === 'cosmic_star') {
-          const ang = (obj.userData.starAngle ?? 0) + t * 1.65;
-          obj.position.x = Math.cos(ang) * 0.62;
-          obj.position.z = Math.sin(ang) * 0.62;
-        }
-        if (obj.name === 'cover_dome' && obj instanceof THREE.Mesh) {
-          const mat = obj.material as THREE.MeshBasicMaterial;
-          mat.opacity = 0.2 + Math.sin(t * 3.8) * 0.08;
-        }
-        if (obj.name === 'legendary_body') {
-          const po = Number(obj.userData.phaseOffset ?? 0);
-          obj.scale.y = 1 + Math.sin(t * 1.15 + po) * 0.044;
-          obj.scale.x = 1 - Math.sin(t * 1.15 + po) * 0.015;
-        }
-        if (obj.name === 'legendary_tail') {
-          obj.rotation.z = -1.15 + Math.sin(t * 0.95 + (obj.userData.phaseOffset ?? 0)) * 0.095;
-        }
-        if ((obj.name === 'ear_l' || obj.name === 'ear_r') && typeof obj.userData.baseRotZ === 'number') {
-          const twitchPhase = Math.sin(t * 0.85 + (obj.name === 'ear_l' ? 0 : 1.7));
-          const twitch = twitchPhase > 0.92 ? Math.sin(t * 28) * 0.12 : 0;
-          obj.rotation.z = obj.userData.baseRotZ + twitch;
-        }
-        if (obj.name === 'legendary_aura') {
-          obj.rotation.z += dt * 0.3;
-          obj.position.y = 1.38 + Math.sin(t * 1.25) * 0.08;
+        if (!redAnim) {
+          if (obj.name === 'crystal_orb') {
+            obj.rotation.y += dt * 1.4;
+            obj.position.y = 5.88 + Math.sin(t * 2.4) * 0.14;
+          }
+          if (obj.name === 'crystal_ring') {
+            obj.rotation.z += dt * 1.1;
+            obj.position.y = 5.88 + Math.sin(t * 2.4) * 0.14;
+          }
+          if (obj.name === 'castle_active_gem_ring') {
+            const gs = 1 + Math.sin(t * 3.8) * 0.12;
+            obj.scale.set(gs, gs, 1);
+          }
+          if (obj.name === 'floating_gem') {
+            obj.rotation.y += dt * 2.1;
+            obj.position.y = 0.86 + Math.sin(t * 3.0) * 0.06;
+          }
+          if (obj.name === 'flag') {
+            obj.rotation.y = Math.sin(t * 3.2 + (obj.userData.phaseOffset ?? 0)) * 0.28;
+          }
+          if (obj.name === 'cape') {
+            obj.rotation.x = 0.2 + Math.sin(t * 2.6 + (obj.userData.phaseOffset ?? 0)) * 0.08;
+          }
+          if (obj.name === 'wing_l') {
+            obj.rotation.y = Math.sin(t * 14 + (obj.userData.phaseOffset ?? 0)) * 0.55;
+          }
+          if (obj.name === 'wing_r') {
+            obj.rotation.y = -Math.sin(t * 14 + (obj.userData.phaseOffset ?? 0)) * 0.55;
+          }
+          if (obj.name === 'cosmic_ring') {
+            obj.rotation.z += dt * 0.85;
+          }
+          if (obj.name === 'cosmic_star') {
+            const ang = (obj.userData.starAngle ?? 0) + t * 1.65;
+            obj.position.x = Math.cos(ang) * 0.62;
+            obj.position.z = Math.sin(ang) * 0.62;
+          }
+          if (obj.name === 'cover_dome' && obj instanceof THREE.Mesh) {
+            const mat = obj.material as THREE.MeshBasicMaterial;
+            mat.opacity = 0.2 + Math.sin(t * 3.8) * 0.08;
+          }
+          if (obj.name === 'legendary_body') {
+            const po = Number(obj.userData.phaseOffset ?? 0);
+            obj.scale.y = 1 + Math.sin(t * 1.15 + po) * 0.044;
+            obj.scale.x = 1 - Math.sin(t * 1.15 + po) * 0.015;
+          }
+          if (obj.name === 'legendary_tail') {
+            obj.rotation.z = -1.15 + Math.sin(t * 0.95 + (obj.userData.phaseOffset ?? 0)) * 0.095;
+          }
+          if ((obj.name === 'ear_l' || obj.name === 'ear_r') && typeof obj.userData.baseRotZ === 'number') {
+            const twitchPhase = Math.sin(t * 0.85 + (obj.name === 'ear_l' ? 0 : 1.7));
+            const twitch = twitchPhase > 0.92 ? Math.sin(t * 28) * 0.12 : 0;
+            obj.rotation.z = obj.userData.baseRotZ + twitch;
+          }
+          if (obj.name === 'legendary_aura') {
+            obj.rotation.z += dt * 0.3;
+            obj.position.y = 1.38 + Math.sin(t * 1.25) * 0.08;
+          }
+          if (obj.userData.pulse && obj instanceof THREE.Mesh) {
+            const s = 1 + Math.sin(t * 4.5) * 0.07;
+            obj.scale.set(s, s, 1);
+          }
+          if (obj.userData.hoverFairy) {
+            obj.position.y = 0.18 + Math.sin(t * 3.4 + (obj.userData.phaseOffset ?? 0)) * 0.14;
+          } else if (obj.name === 'unit_figure') {
+            obj.scale.y = 1 + Math.sin(t * 2.2 + (obj.userData.phaseOffset ?? 0)) * 0.024;
+          }
         }
         if (obj.name === 'dream_orb') {
-          const oi = Number(obj.userData.orbIndex ?? 0);
-          const ang = t * (0.9 + oi * 0.25) + oi * ((Math.PI * 2) / 3);
-          obj.position.x = 0.08 + Math.cos(ang) * (0.55 + oi * 0.16);
-          obj.position.z = 0.92 + Math.sin(ang) * (0.45 + oi * 0.12);
-          obj.position.y = 1.62 + oi * 0.28 + Math.sin(t * 2.1 + oi) * 0.16;
-          const ds = 0.85 + Math.sin(t * 3.0 + oi * 1.4) * 0.22;
-          obj.scale.setScalar(ds);
+          obj.visible = partOn;
+          if (partOn && !redAnim) {
+            const oi = Number(obj.userData.orbIndex ?? 0);
+            const ang = t * (0.9 + oi * 0.25) + oi * ((Math.PI * 2) / 3);
+            obj.position.x = 0.08 + Math.cos(ang) * (0.55 + oi * 0.16);
+            obj.position.z = 0.92 + Math.sin(ang) * (0.45 + oi * 0.12);
+            obj.position.y = 1.62 + oi * 0.28 + Math.sin(t * 2.1 + oi) * 0.16;
+            const ds = 0.85 + Math.sin(t * 3.0 + oi * 1.4) * 0.22;
+            obj.scale.setScalar(ds);
+          }
         }
         if (obj.name === 'sleep_z' && obj instanceof THREE.Sprite) {
-          const zi = Number(obj.userData.zIndex ?? 0);
-          const cycle = (t * 0.42 + zi * 0.33) % 1;
-          obj.position.y = 1.35 + cycle * 1.65;
-          obj.position.x = 0.28 + Math.sin(t * 1.8 + zi * 1.2) * 0.18 + cycle * 0.48;
-          const zs = (0.64 - zi * 0.1) * (0.75 + Math.sin(cycle * Math.PI) * 0.4);
-          obj.scale.setScalar(zs);
-          (obj.material as THREE.SpriteMaterial).opacity = Math.sin(cycle * Math.PI) * 0.95;
-        }
-        if (obj.userData.pulse && obj instanceof THREE.Mesh) {
-          const s = 1 + Math.sin(t * 4.5) * 0.07;
-          obj.scale.set(s, s, 1);
-        }
-        if (obj.userData.hoverFairy) {
-          obj.position.y = 0.18 + Math.sin(t * 3.4 + (obj.userData.phaseOffset ?? 0)) * 0.14;
-        } else if (obj.name === 'unit_figure') {
-          obj.scale.y = 1 + Math.sin(t * 2.2 + (obj.userData.phaseOffset ?? 0)) * 0.024;
+          obj.visible = partOn;
+          if (partOn && !redAnim) {
+            const zi = Number(obj.userData.zIndex ?? 0);
+            const cycle = (t * 0.42 + zi * 0.33) % 1;
+            obj.position.y = 1.35 + cycle * 1.65;
+            obj.position.x = 0.28 + Math.sin(t * 1.8 + zi * 1.2) * 0.18 + cycle * 0.48;
+            const zs = (0.64 - zi * 0.1) * (0.75 + Math.sin(cycle * Math.PI) * 0.4);
+            obj.scale.setScalar(zs);
+            (obj.material as THREE.SpriteMaterial).opacity = Math.sin(cycle * Math.PI) * 0.95;
+          }
         }
 
         // Posición y rotación base de la pieza
@@ -1236,11 +1862,102 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
         }
         pr.mesh.visible = true;
         if (p >= 1) {
-          spawnImpactBurst(pr.to, pr.colorHex, pr.danio, pr.esMuerte, !pr.esHada, 0);
-          if (pr.targetUid) {
-            shakesRef.current.push({ uid: pr.targetUid, startedAt: nowMs, durationMs: 320 });
+          if (pr.isEmpower) {
+            const eRing = new THREE.Mesh(
+              new THREE.RingGeometry(0.42, 0.78, 28),
+              new THREE.MeshBasicMaterial({
+                color: pr.colorHex,
+                transparent: true,
+                opacity: 0.96,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+              })
+            );
+            eRing.rotation.x = -Math.PI / 2;
+            eRing.position.set(pr.to.x, 0.16, pr.to.z);
+            vfxGroup.add(eRing);
+            effectsRef.current.push({
+              kind: 'ring',
+              mesh: eRing,
+              startedAt: nowMs,
+              durationMs: 700,
+              baseScale: 2.35,
+            });
+
+            const eFlash = new THREE.Mesh(
+              new THREE.SphereGeometry(0.55, 12, 10),
+              new THREE.MeshBasicMaterial({
+                color: pr.colorHex,
+                transparent: true,
+                opacity: 0.92,
+                depthWrite: false,
+              })
+            );
+            eFlash.position.set(pr.to.x, 1.25, pr.to.z);
+            vfxGroup.add(eFlash);
+            effectsRef.current.push({
+              kind: 'flash',
+              mesh: eFlash,
+              startedAt: nowMs,
+              durationMs: 420,
+              baseScale: 1.9,
+            });
+
+            if (settingsRef.current.particulasActivas) {
+              for (let sIdx = 0; sIdx < 10; sIdx++) {
+                const ang = (sIdx / 10) * Math.PI * 2 + Math.random() * 0.35;
+                const spd = 1.4 + Math.random() * 1.9;
+                const sp = new THREE.Mesh(
+                  new THREE.OctahedronGeometry(0.11, 0),
+                  new THREE.MeshBasicMaterial({
+                    color: sIdx % 2 === 0 ? 0xffffff : pr.colorHex,
+                    transparent: true,
+                    opacity: 1,
+                    depthWrite: false,
+                  })
+                );
+                sp.position.set(pr.to.x, 1.1, pr.to.z);
+                vfxGroup.add(sp);
+                effectsRef.current.push({
+                  kind: 'spark',
+                  mesh: sp,
+                  velocity: new THREE.Vector3(
+                    Math.cos(ang) * spd,
+                    3.2 + Math.random() * 2.2,
+                    Math.sin(ang) * spd
+                  ),
+                  startedAt: nowMs,
+                  durationMs: 560 + Math.random() * 220,
+                });
+              }
+            }
+
+            if (pr.empowerText) {
+              const eLbl = buildDamageNumberSprite(
+                pr.empowerText,
+                pr.empowerColorStr ?? '#ffd166'
+              );
+              eLbl.position.set(pr.to.x, 2.95, pr.to.z);
+              vfxGroup.add(eLbl);
+              effectsRef.current.push({
+                kind: 'text',
+                mesh: eLbl,
+                startedAt: nowMs,
+                durationMs: 1180,
+                baseScale: 1.05,
+              });
+            }
+
+            if (pr.targetUid) {
+              shakesRef.current.push({ uid: pr.targetUid, startedAt: nowMs, durationMs: 260 });
+            }
+          } else {
+            spawnImpactBurst(pr.to, pr.colorHex, pr.danio, pr.esMuerte, !pr.esHada, 0);
+            if (pr.targetUid) {
+              shakesRef.current.push({ uid: pr.targetUid, startedAt: nowMs, durationMs: 320 });
+            }
+            cameraPunchRef.current = { startedAt: nowMs, strength: pr.esMuerte ? 0.16 : 0.08 };
           }
-          cameraPunchRef.current = { startedAt: nowMs, strength: pr.esMuerte ? 0.16 : 0.08 };
           vfxGroup.remove(pr.mesh);
           disposeObject3D(pr.mesh);
           continue;
@@ -1253,7 +1970,7 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
         nextPos.y += Math.sin(pNext * Math.PI) * pr.arcHeight;
         pr.mesh.position.copy(curr);
         pr.mesh.lookAt(nextPos);
-        if (pr.esHada) {
+        if (pr.esHada || pr.isEmpower) {
           pr.mesh.rotation.z += dt * 10;
         }
         nextProj.push(pr);
@@ -1299,12 +2016,34 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
           const m = (fx.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial;
           m.opacity = 1 - p;
         } else if (fx.kind === 'text') {
-          fx.mesh.position.y += dt * 1.55;
-          const pop = p < 0.14 ? 0.55 + (p / 0.14) * 0.85 : p < 0.28 ? 1.4 - ((p - 0.14) / 0.14) * 0.3 : 1.1;
+          fx.mesh.position.y += dt * 1.15;
+          const pop = p < 0.14 ? 0.55 + (p / 0.14) * 0.9 : p < 0.28 ? 1.45 - ((p - 0.14) / 0.14) * 0.3 : 1.15;
           const sc = (fx.baseScale ?? 1) * pop;
-          fx.mesh.scale.set(1.9 * sc, 0.95 * sc, 1);
+          fx.mesh.scale.set(2.05 * sc, 1.0 * sc, 1);
           const m = (fx.mesh as THREE.Sprite).material as THREE.SpriteMaterial;
-          m.opacity = p < 0.65 ? 1 : 1 - (p - 0.65) / 0.35;
+          m.opacity = p < 0.72 ? 1 : 1 - (p - 0.72) / 0.28;
+        } else if (fx.kind === 'pillar') {
+          const sx = 1 - p * 0.55;
+          fx.mesh.scale.set(sx, 1 + p * 0.45, sx);
+          fx.mesh.position.y = 3.1 + p * 1.4;
+          const m = (fx.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial;
+          m.opacity = (1 - Math.pow(p, 1.1)) * 0.72;
+        } else if (fx.kind === 'beam') {
+          const m = (fx.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial;
+          m.opacity = p < 0.55 ? 0.95 : (1 - (p - 0.55) / 0.45) * 0.95;
+        } else if (fx.kind === 'shard' && fx.velocity) {
+          fx.velocity.y -= dt * 11.2;
+          fx.mesh.position.addScaledVector(fx.velocity, dt);
+          if (fx.mesh.position.y < 0.12) {
+            fx.mesh.position.y = 0.12;
+            fx.velocity.y *= -0.35;
+            fx.velocity.x *= 0.7;
+            fx.velocity.z *= 0.7;
+          }
+          fx.mesh.rotation.x += dt * 7.5;
+          fx.mesh.rotation.y += dt * 5.8;
+          const m = (fx.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial;
+          m.opacity = p < 0.65 ? 0.95 : (1 - (p - 0.65) / 0.35) * 0.95;
         }
         nextFx.push(fx);
       }
@@ -1348,6 +2087,8 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
       floorMat.bumpMap?.dispose();
       floorMat.roughnessMap?.dispose();
       floorMat.dispose();
+      outerGroundMat.dispose();
+      courtTrimMat.dispose();
       envRT.dispose();
       renderer.dispose();
     };
@@ -1437,31 +2178,47 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
       riverMatRef.current.needsUpdate = true;
     }
 
+    const lightScale = EXPOSICION_POR_BRILLO[settingsRef.current.brilloEscena].lightScale;
+    baseLightIntsRef.current = {
+      key: atmo.keyInt * 0.86,
+      hemi: 0.78,
+      rim: 0.84,
+      river: faseNorm === 3 ? 4.8 : 4.0,
+      altar: 3.3,
+    };
+
     key.color.setHex(atmo.keyCol);
-    key.intensity = atmo.keyInt * 1.16;
+    key.intensity = baseLightIntsRef.current.key * lightScale;
     hemi.color.setHex(atmo.hemiCol);
     hemi.groundColor.setHex(atmo.hemiGnd);
-    hemi.intensity = 1.15;
+    hemi.intensity = baseLightIntsRef.current.hemi * lightScale;
     rim.color.setHex(atmo.rimCol);
-    rim.intensity = 1.25;
+    rim.intensity = baseLightIntsRef.current.rim * lightScale;
 
     if (riverLightRef.current) {
-      riverLightRef.current.color.setHex(faseNorm === 2 ? 0xd946ef : 0xa855f7);
-      riverLightRef.current.intensity = faseNorm === 3 ? 7.8 : 6.4;
+      riverLightRef.current.color.setHex(faseNorm === 2 ? 0xc026d3 : 0x9333ea);
+      riverLightRef.current.intensity = baseLightIntsRef.current.river * lightScale;
     }
     if (altarLeftLightRef.current) {
-      altarLeftLightRef.current.color.setHex(NATURALEZA_LIDER[humano.lider] === 'Día' ? 0xffb347 : 0x7dd3fc);
+      altarLeftLightRef.current.color.setHex(NATURALEZA_LIDER[humano.lider] === 'Día' ? 0xf5a642 : 0x70c4f0);
+      altarLeftLightRef.current.intensity = baseLightIntsRef.current.altar * lightScale;
     }
     if (altarRightLightRef.current) {
-      altarRightLightRef.current.color.setHex(NATURALEZA_LIDER[rival.lider] === 'Día' ? 0xffb347 : 0x7dd3fc);
+      altarRightLightRef.current.color.setHex(NATURALEZA_LIDER[rival.lider] === 'Día' ? 0xf5a642 : 0x70c4f0);
+      altarRightLightRef.current.intensity = baseLightIntsRef.current.altar * lightScale;
+    }
+
+    if (outerGroundMatRef.current) {
+      outerGroundMatRef.current.color.setHex(atmo.esDiaDecor ? 0x2a4b34 : 0x182b3f);
     }
 
     if (crystals && crystals.material instanceof THREE.MeshStandardMaterial) {
       crystals.material.color.setHex(atmo.crysCol);
       crystals.material.emissive.setHex(atmo.crysEm);
+      crystals.material.emissiveIntensity = 0.34;
     }
     if (motes && motes.material instanceof THREE.PointsMaterial) {
-      motes.material.color.setHex(0xe9d5ff);
+      motes.material.color.setHex(0xd8b4fe);
     }
 
     // Reconstruir decoraciones temáticas
@@ -1498,22 +2255,10 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
     gardenSouth.rotation.y = Math.PI;
     decor.add(gardenSouth);
 
-    // Árboles astrales bordeando los laterales de los carriles (sin tapar plaza ni jardines)
-    const treeCoords: [number, number, number][] = [
-      [-6.85, -4.9, 0.94],
-      [-6.7, -2.55, 0.84],
-      [6.85, -4.9, 0.92],
-      [6.7, -2.55, 0.82],
-      [-6.85, 4.9, 0.94],
-      [-6.7, 2.55, 0.84],
-      [6.85, 4.9, 0.92],
-      [6.7, 2.55, 0.82],
-    ];
-    treeCoords.forEach(([x, z, s]) => {
-      const t = buildAstralTree(diaDecor, s);
-      t.position.set(x, 0, z);
-      decor.add(t);
-    });
+    // Bosque octogonal perimetral optimizado con InstancedMesh
+    const forest = buildOctagonalForest(diaDecor, BOSQUE_OCTOGONAL_PLACEMENTS);
+    forest.position.y = -0.04;
+    decor.add(forest);
 
     // Braseros con llamas en los puentes y entrada de las plazas del pueblo
     const brazierCoords: [number, number][] = [
@@ -1536,10 +2281,10 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
 
     // Islas flotantes lejanas para profundidad épica
     const islands: [number, number, number, number][] = [
-      [-15.2, 1.8, -11.2, 2.2],
-      [15.8, 2.8, -8.8, 1.9],
-      [-14.5, -0.8, 9.2, 1.6],
-      [14.8, 0.6, 10.4, 1.75],
+      [-16.8, 1.8, -12.6, 2.2],
+      [17.4, 2.8, -10.2, 1.9],
+      [-16.2, -0.8, 10.6, 1.6],
+      [16.6, 0.6, 11.4, 1.75],
     ];
     islands.forEach(([x, y, z, r], i) => {
       const isl = buildFloatingSkyIsland(diaDecor, r);
@@ -1555,6 +2300,24 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
     astro.position.set(0, 6.4, -27.5);
     decor.add(astro);
   }, [estado.fase, diaActual, humano.lider, rival.lider]);
+
+  // Aplica cambios de brillo y partículas en vivo sin reiniciar WebGL
+  useEffect(() => {
+    const cfg = EXPOSICION_POR_BRILLO[brilloEscena];
+    if (rendererRef.current) {
+      rendererRef.current.toneMappingExposure = cfg.exposure;
+    }
+    const base = baseLightIntsRef.current;
+    if (keyLightRef.current) keyLightRef.current.intensity = base.key * cfg.lightScale;
+    if (hemiLightRef.current) hemiLightRef.current.intensity = base.hemi * cfg.lightScale;
+    if (rimLightRef.current) rimLightRef.current.intensity = base.rim * cfg.lightScale;
+    if (riverLightRef.current) riverLightRef.current.intensity = base.river * cfg.lightScale;
+    if (altarLeftLightRef.current) altarLeftLightRef.current.intensity = base.altar * cfg.lightScale;
+    if (altarRightLightRef.current) altarRightLightRef.current.intensity = base.altar * cfg.lightScale;
+    if (riverMotesRef.current) riverMotesRef.current.visible = particulasActivas;
+    if (crystalsRef.current) crystalsRef.current.visible = particulasActivas;
+    if (starsRef.current) starsRef.current.visible = particulasActivas;
+  }, [brilloEscena, particulasActivas]);
 
   // Reconstruye dinámicamente las piezas 3D del tablero
   useEffect(() => {
@@ -1591,13 +2354,13 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
       // Orientación corregida: jugador (idx=0 en +Z) mira hacia -Z (Math.PI); rival (idx=1 en -Z) mira hacia +Z (0)
       const faceCenterRotY = idx === 0 ? Math.PI : 0;
 
-      // Legendario 3D DURMIENDO elevado sobre su altar griego monumental (flush en top step y=0.75)
+      // Legendario 3D DURMIENDO elevado sobre su altar griego monumental (y=0.76 sobre tope y=0.75, sin Z-fighting)
       const legendary = buildLegendaryGuardian(esSolar, mats);
       if (idx === 0) {
-        legendary.position.set(-10.55, 0.75, 0);
+        legendary.position.set(-10.55, 0.76, 0);
         legendary.rotation.y = Math.PI * 0.45;
       } else {
-        legendary.position.set(10.55, 0.75, 0);
+        legendary.position.set(10.55, 0.76, 0);
         legendary.rotation.y = -Math.PI * 0.55;
       }
       legendary.traverse((ch) => {
@@ -1660,8 +2423,8 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
             : undefined,
         esRival: idx === 1,
       });
-      castleBadge.scale.set(3.15, 1.12, 1);
-      castleBadge.position.set(0, 6.85, castleZ);
+      castleBadge.scale.set(idx === 1 ? 3.75 : 3.25, idx === 1 ? 1.44 : 1.25, 1);
+      castleBadge.position.set(0, idx === 1 ? 6.25 : 6.75, castleZ);
       group.add(castleBadge);
 
       // Edificios del pueblo rodeando al castillo (orientados hacia la arena)
@@ -1679,17 +2442,6 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
             edificio: ed,
           } satisfies HitMeta;
           group.add(bMesh);
-
-          const bBadge = createUnitBadgeSprite({
-            titulo: labelEdificioCorto(ed),
-            pv: edUsado ? 0 : edActivo ? 1 : 0,
-            borderColor: disponible ? '#fbbf24' : '#64748b',
-            tag: !edActivo ? 'INACTIVO' : edUsado ? 'USADO' : 'LISTO',
-            esRival: idx === 1,
-          });
-          bBadge.scale.set(1.85, 0.66, 1);
-          bBadge.position.set(EDIFICIOS_POS[ed], 3.05, castleZ + signoZ * 0.25);
-          group.add(bBadge);
         }
       );
 
@@ -1747,8 +2499,14 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
             dMesh.add(crearAnilloSeleccion(0x22d3ee, 1.06));
           }
 
+          const defTitulo = nombreCarta(def.id, NATURALEZA_LIDER[j.lider]);
+          unitMetaRef.current.set(def.uid, {
+            nombre: defTitulo,
+            idCarta: def.id,
+            esRival: idx === 1,
+          });
           const badge = createUnitBadgeSprite({
-            titulo: nombreCarta(def.id, NATURALEZA_LIDER[j.lider]),
+            titulo: defTitulo,
             pv: Math.max(0, def.pv),
             pvMax: pvMaxEfectivos(j, def),
             escudo: def.escudo,
@@ -1766,8 +2524,8 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
                     : undefined,
             esRival: idx === 1,
           });
-          badge.scale.set(2.6, 0.92, 1);
-          badge.position.set(0, 2.65, 0);
+          badge.scale.set(idx === 1 ? 3.35 : 2.65, idx === 1 ? 1.29 : 1.02, 1);
+          badge.position.set(0, idx === 1 ? 2.75 : 2.6, 0);
           dMesh.add(badge);
           group.add(dMesh);
         });
@@ -1784,15 +2542,19 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
 
       const localSolPos = new Map<string, THREE.Vector3>();
 
-      solsByCell.forEach((list) => {
-        const offsets = spreadOffsets(list.length, 0.86);
+      solsByCell.forEach((rawList) => {
+        // Guardián cubriendo lidera el vértice frontal del triángulo mirando al rival
+        const list = [...rawList].sort((a, b) => Number(Boolean(b.cubriendoUid)) - Number(Boolean(a.cubriendoUid)));
+        const tieneGuardiaAlFrente = Boolean(list[0]?.cubriendoUid);
+        const formation = laneFormationOffsets(list.length, signoZ, tieneGuardiaAlFrente);
         list.forEach((sol, i) => {
           const piece = buildUnitPiece(sol, esSolar, mats);
           const esHada =
             sol.id === 'helia' || sol.id === 'brisol' || sol.id === 'nyra' || sol.id === 'lunet';
-          const baseX = LANES_X[sol.carril] + offsets[i];
+          const slot = formation[i] ?? { x: 0, z: 0 };
+          const baseX = LANES_X[sol.carril] + slot.x;
           const rowZ = sol.avanzado ? solAvanzadoZ : solZ;
-          const baseZ = sol.cubriendoUid ? rowZ - signoZ * 0.65 : rowZ;
+          const baseZ = rowZ + slot.z;
           const baseRotY = faceCenterRotY;
           piece.position.set(baseX, 0, baseZ);
           piece.rotation.y = baseRotY;
@@ -1948,6 +2710,12 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
                           ? 'GEMELOS'
                           : undefined;
 
+          unitMetaRef.current.set(sol.uid, {
+            nombre: tituloUnidad,
+            idCarta: sol.id,
+            esRival: idx === 1,
+          });
+
           const badge = createUnitBadgeSprite({
             titulo: tituloUnidad,
             atq: ataqueEfectivoDe(estado, j, sol),
@@ -1966,8 +2734,8 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
             esRival: idx === 1,
             dormido: sol.turnosDormido > 0,
           });
-          badge.scale.set(2.45, 0.87, 1);
-          badge.position.set(0, 2.38, 0);
+          badge.scale.set(idx === 1 ? 3.25 : 2.55, idx === 1 ? 1.25 : 0.98, 1);
+          badge.position.set(0, idx === 1 ? 2.42 : 2.28, 0);
           piece.add(badge);
 
           // Signos 3D flotantes sobre el personaje para mostrar aumentos, escudos y protecciones
@@ -1996,7 +2764,8 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
             shown.forEach((s, si) => {
               const sp = createStatusIconSprite(s.kind, s.text);
               const off = (si - (shown.length - 1) / 2) * 0.92;
-              sp.position.set(off, 3.04, 0);
+              sp.position.set(off, idx === 1 ? 3.32 : 3.06, 0);
+              sp.renderOrder = 26;
               piece.add(sp);
             });
             // Aura luminosa sutil bajo la unidad potenciada o escudada
@@ -2175,6 +2944,112 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
     prevCoversRef.current = currentCovers;
     prevLentRef.current = currentLent;
 
+    // Detectar bonos de ATQ/ESC aplicados (en campo o pre-despliegue) y lanzar chispa desde el legendario
+    const currentBonuses = new Map<string, { atq: number; esc: number; jugadorIndice: 0 | 1 }>();
+    ([0, 1] as const).forEach((jIdx) => {
+      const jug = estado.jugadores[jIdx];
+      jug.soldados.forEach((s) => {
+        currentBonuses.set(s.uid, { atq: s.bonusAtaque, esc: s.escudo, jugadorIndice: jIdx });
+      });
+      jug.defensas.forEach((d) => {
+        currentBonuses.set(d.uid, { atq: 0, esc: d.escudo, jugadorIndice: jIdx });
+      });
+    });
+
+    const prevB = prevBonusesRef.current;
+    if (prevB && vfx) {
+      const emitEmpowerSpark = (
+        jIdx: 0 | 1,
+        uid: string,
+        kind: 'atq' | 'esc',
+        delta: number,
+        delayMs: number
+      ) => {
+        const targetFloor = newPosMap.get(uid);
+        if (!targetFloor) return;
+        const now = performance.now();
+        const colorHex = kind === 'atq' ? 0xffc83d : 0x38bdf8;
+        const colorStr = kind === 'atq' ? '#ffd166' : '#7dd3fc';
+        const text = kind === 'atq' ? `+${delta} ATQ` : `+${delta} ESC`;
+        const signoZ = jIdx === 0 ? 1 : -1;
+        const castleZ = jIdx === 0 ? 7.45 : -7.45;
+        const fromPos = new THREE.Vector3(0, 3.65, castleZ - signoZ * 1.1);
+        const toPos = new THREE.Vector3(targetFloor.x, 1.35, targetFloor.z);
+
+        if (settingsRef.current.reducirAnimaciones) {
+          const eLbl = buildDamageNumberSprite(text, colorStr);
+          eLbl.position.set(toPos.x, 2.95, toPos.z);
+          vfx.add(eLbl);
+          effectsRef.current.push({
+            kind: 'text',
+            mesh: eLbl,
+            startedAt: now,
+            durationMs: 1180,
+            baseScale: 1.05,
+          });
+          return;
+        }
+
+        const orbGroup = new THREE.Group();
+        const core = new THREE.Mesh(
+          new THREE.SphereGeometry(0.19, 12, 10),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, depthWrite: false })
+        );
+        const halo = new THREE.Mesh(
+          new THREE.SphereGeometry(0.38, 12, 10),
+          new THREE.MeshBasicMaterial({
+            color: colorHex,
+            transparent: true,
+            opacity: 0.65,
+            depthWrite: false,
+          })
+        );
+        const ringOrb = new THREE.Mesh(
+          new THREE.RingGeometry(0.36, 0.5, 16),
+          new THREE.MeshBasicMaterial({
+            color: colorHex,
+            transparent: true,
+            opacity: 0.9,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        orbGroup.add(core, halo, ringOrb);
+        orbGroup.position.copy(fromPos);
+        vfx.add(orbGroup);
+
+        projectilesRef.current.push({
+          mesh: orbGroup,
+          from: fromPos,
+          to: toPos,
+          startedAt: now + delayMs,
+          durationMs: 620,
+          arcHeight: 2.5,
+          targetUid: uid,
+          danio: 0,
+          esMuerte: false,
+          colorHex,
+          esHada: false,
+          isEmpower: true,
+          empowerText: text,
+          empowerColorStr: colorStr,
+        });
+      };
+
+      currentBonuses.forEach((cur, uid) => {
+        const old = prevB.get(uid);
+        const dAtq = cur.atq - (old?.atq ?? 0);
+        const dEsc = cur.esc - (old?.esc ?? 0);
+        if (dAtq > 0) {
+          emitEmpowerSpark(cur.jugadorIndice, uid, 'atq', dAtq, 0);
+        }
+        if (dEsc > 0) {
+          emitEmpowerSpark(cur.jugadorIndice, uid, 'esc', dEsc, dAtq > 0 ? 150 : 0);
+        }
+      });
+    }
+    prevBonusesRef.current = currentBonuses;
+
     // Conservar posiciones anteriores para unidades recién caídas durante animaciones en vuelo
     newPosMap.forEach((v, k) => unitPositionsRef.current.set(k, v));
   }, [estado, modo, esMiTurno, humano, rival]);
@@ -2312,7 +3187,7 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
   return (
     <section
       aria-label="Arena 3D de Equinoccio"
-      className="relative flex-1 min-h-[260px] w-full rounded-2xl overflow-hidden border border-[#e2c680]/45 bg-[#0d1633] shadow-[0_12px_40px_rgba(0,0,0,0.5)] select-none"
+      className="relative flex-1 min-h-0 w-full rounded-2xl overflow-hidden border border-[#e2c680]/45 bg-[#0d1633] shadow-[0_12px_40px_rgba(0,0,0,0.5)] select-none"
     >
       {/* Lienzo WebGL 3D puro (sin backdrop-blur encima) */}
       <div ref={mountRef} className="absolute inset-0" />
@@ -2325,57 +3200,163 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
         </div>
       )}
 
-      {/* Guía de turno compacta arriba */}
-      <div className="absolute top-2.5 left-2.5 right-2.5 z-10 pointer-events-none flex items-start justify-between gap-2">
-        <div className="pointer-events-auto max-w-[70%] rounded-xl border border-[#e2c680]/35 bg-[#101830]/92 px-3 py-1.5 text-[11.5px] font-medium text-[#f8f5ec] shadow-lg">
+      {/* Guía de turno compacta arriba + menú compacto desplegable de cámara */}
+      <div className="absolute top-2 left-2 right-2 sm:top-2.5 sm:left-2.5 sm:right-2.5 z-20 pointer-events-none flex items-start justify-between gap-1.5">
+        <div className="pointer-events-auto max-w-[calc(100%-64px)] sm:max-w-[65%] rounded-lg border border-[#e2c680]/35 bg-[#0d152a]/92 px-2 py-1 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] leading-snug font-medium text-[#f8f5ec] shadow">
           {textoGuia}
         </div>
 
-        {/* Selector de cámara 3D */}
-        <div className="pointer-events-auto inline-flex items-center gap-1 rounded-xl border border-[#e2c680]/30 bg-[#101830]/92 p-1 shadow-lg">
-          <Camera className="w-3.5 h-3.5 text-[#e5b34c] mx-1 hidden sm:block" />
-          {(['tactica', 'cercana', 'baja'] as PresetCamara[]).map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => aplicarPreset(p)}
-              className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold capitalize cursor-pointer transition-colors ${
-                preset === p
-                  ? 'bg-[#e5b34c] text-[#171209]'
-                  : 'text-[#e2e8f0] hover:bg-white/10'
-              }`}
-            >
-              {p}
-            </button>
-          ))}
+        {/* Banner compacto de eliminación: muestra exactamente qué carta mató a cuál */}
+        {ultimoKO && (
+          <div
+            key={ultimoKO.uid}
+            aria-live="polite"
+            className={`absolute left-0 top-full mt-1.5 flex items-center gap-2 px-2.5 py-1.5 rounded-xl border-2 shadow-[0_8px_22px_rgba(0,0,0,0.72)] eq-anim-enter pointer-events-none max-w-[calc(100%-86px)] ${
+              ultimoKO.victimaEsRival
+                ? 'border-[#f5c451] bg-[#1e1508]/95 text-[#fff5d6]'
+                : 'border-[#fb7185] bg-[#2a0c16]/96 text-[#ffe4e6]'
+            }`}
+          >
+            <div className="w-7 h-7 rounded-lg overflow-hidden border border-white/35 shrink-0 bg-black/40">
+              <CardArt
+                id={ultimoKO.atacanteId}
+                naturalezaLider={NATURALEZA_LIDER[ultimoKO.atacanteEsRival ? rival.lider : humano.lider]}
+              />
+            </div>
+            <div className="flex items-center gap-1.5 min-w-0 text-[10.5px] sm:text-[11.5px] leading-tight">
+              <span className="font-extrabold truncate">
+                {ultimoKO.atacanteEsRival ? ultimoKO.atacanteNombre : `Tu ${ultimoKO.atacanteNombre}`}
+              </span>
+              <Skull
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  ultimoKO.victimaEsRival ? 'text-[#facc15]' : 'text-[#fb7185]'
+                }`}
+              />
+              <span className="font-bold truncate">
+                {ultimoKO.victimaEsRival ? ultimoKO.victimaNombre : `tu ${ultimoKO.victimaNombre}`}
+              </span>
+              <span className="px-1 py-0.5 rounded bg-black/45 text-[9.5px] font-black tabular-nums shrink-0">
+                -{ultimoKO.danio}
+              </span>
+            </div>
+            {ultimoKO.victimaId && (
+              <div className="w-7 h-7 rounded-lg overflow-hidden border border-[#fb7185]/60 shrink-0 opacity-70 grayscale bg-black/40">
+                <CardArt
+                  id={ultimoKO.victimaId}
+                  naturalezaLider={NATURALEZA_LIDER[ultimoKO.victimaEsRival ? rival.lider : humano.lider]}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Botón minimalista desplegable de cámara 3D */}
+        <div className="relative pointer-events-auto shrink-0">
+          <button
+            type="button"
+            onClick={() => setMenuCamaraAbierto((v) => !v)}
+            aria-expanded={menuCamaraAbierto}
+            aria-label="Opciones de cámara"
+            title="Cámara 3D"
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition-colors shadow ${
+              menuCamaraAbierto
+                ? 'border-[#e5b34c] bg-[#e5b34c] text-[#171209]'
+                : 'border-[#e2c680]/35 bg-[#0b1224]/90 text-[#f8f5ec] hover:bg-[#131f3d]'
+            }`}
+          >
+            <Camera className="w-3 h-3" />
+            <span className="uppercase">{preset[0]}</span>
+            {camaraDinamica && (
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  menuCamaraAbierto ? 'bg-[#171209]' : 'bg-[#38bdf8]'
+                }`}
+                aria-hidden="true"
+              />
+            )}
+          </button>
+
+          {menuCamaraAbierto && (
+            <div className="absolute right-0 top-full mt-1 w-[132px] rounded-xl border border-[#e2c680]/50 bg-[#0b1326]/97 p-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.65)] flex flex-col gap-1 z-30">
+              {(['tactica', 'cercana', 'baja'] as PresetCamara[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => {
+                    aplicarPreset(p);
+                    setMenuCamaraAbierto(false);
+                  }}
+                  className={`w-full text-left px-2 py-1 rounded-lg text-[10.5px] font-semibold capitalize cursor-pointer transition-colors ${
+                    preset === p
+                      ? 'bg-[#e5b34c] text-[#171209]'
+                      : 'text-[#e2e8f0] hover:bg-white/10'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+              {onToggleCamaraDinamica && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleCamaraDinamica();
+                  }}
+                  aria-pressed={camaraDinamica}
+                  className={`w-full flex items-center justify-between px-2 py-1 rounded-lg text-[10.5px] font-semibold border cursor-pointer transition-colors mt-0.5 ${
+                    camaraDinamica
+                      ? 'bg-[#38bdf8]/20 text-[#bae6fd] border-[#38bdf8]/55'
+                      : 'text-[#94a3b8] border-white/10 hover:bg-white/10'
+                  }`}
+                >
+                  <span>Auto acción</span>
+                  <span>{camaraDinamica ? 'ON' : 'OFF'}</span>
+                </button>
+              )}
+              <div className="px-1.5 pt-1 border-t border-white/10 text-[9px] leading-tight text-[#cbd5e1]/75 hidden sm:block">
+                Arrastra para rotar · Rueda para zoom
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Semicírculo compacto de horas (borde izquierdo) */}
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 z-10 pointer-events-none flex flex-col gap-1.5">
-        <div
-          className="w-11 h-14 rounded-r-full border border-l-0 border-[#93c5fd]/50 bg-[#101830]/90 flex flex-col items-center justify-center pr-1 shadow-lg"
-          title={`Horas rival: ${rival.horas}`}
-        >
-          <span className="text-[9px] text-[#93c5fd] font-bold leading-none">IA</span>
-          <span className="text-[15px] font-bold text-[#f8f5ec] tabular-nums leading-tight">
-            {rival.horas}h
-          </span>
+      {/* Semicírculo compacto de horas (borde izquierdo) con botón Pasar acoplado */}
+      <div className="absolute left-0 top-1/2 -translate-y-1/2 z-10 flex items-end gap-1 pointer-events-none">
+        <div className="flex flex-col gap-1.5">
+          <div
+            className="w-11 h-14 rounded-r-full border border-l-0 border-[#93c5fd]/50 bg-[#101830]/90 flex flex-col items-center justify-center pr-1 shadow-lg"
+            title={`Horas rival: ${rival.horas}`}
+          >
+            <span className="text-[9px] text-[#93c5fd] font-bold leading-none">IA</span>
+            <span className="text-[15px] font-bold text-[#f8f5ec] tabular-nums leading-tight">
+              {rival.horas}h
+            </span>
+          </div>
+          <div
+            className="w-11 h-14 rounded-r-full border border-l-0 border-[#fbbf24]/60 bg-[#101830]/90 flex flex-col items-center justify-center pr-1 shadow-lg"
+            title={`Tus horas: ${humano.horas}`}
+          >
+            <span className="text-[9px] text-[#fbbf24] font-bold leading-none">TÚ</span>
+            <span className="text-[15px] font-bold text-[#fff3d1] tabular-nums leading-tight">
+              {humano.horas}h
+            </span>
+          </div>
         </div>
-        <div
-          className="w-11 h-14 rounded-r-full border border-l-0 border-[#fbbf24]/60 bg-[#101830]/90 flex flex-col items-center justify-center pr-1 shadow-lg"
-          title={`Tus horas: ${humano.horas}`}
-        >
-          <span className="text-[9px] text-[#fbbf24] font-bold leading-none">TÚ</span>
-          <span className="text-[15px] font-bold text-[#fff3d1] tabular-nums leading-tight">
-            {humano.horas}h
-          </span>
-        </div>
+        {esMiTurno && (
+          <button
+            type="button"
+            onClick={onPasarTurno}
+            className="pointer-events-auto mb-1 px-2 py-1.5 rounded-xl border border-[#f5c451]/85 bg-gradient-to-b from-[#3d2c12] to-[#211607] hover:from-[#e5b34c] hover:to-[#c99228] hover:text-[#171209] font-display text-[10px] font-extrabold tracking-wide text-[#ffe59e] shadow-[0_6px_16px_rgba(0,0,0,0.65)] transition-colors cursor-pointer"
+            title="Pasar turno"
+          >
+            Pasar
+          </button>
+        )}
       </div>
 
       {/* Popup contextual cuando se toca un edificio del pueblo en 3D */}
       {edificioAbierto && (
-        <div className="absolute left-3 bottom-14 z-20 w-[260px] rounded-xl border border-[#e2c680]/45 bg-[#101830]/95 p-3 text-[#f8f5ec] shadow-2xl">
+        <div className="absolute left-2.5 bottom-14 z-20 w-[min(260px,calc(100%-56px))] max-h-[calc(100%-108px)] overflow-y-auto eq-scroll rounded-xl border border-[#e2c680]/45 bg-[#101830]/95 p-3 text-[#f8f5ec] shadow-2xl">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="font-display text-sm font-bold text-[#ffe5a3]">
               {edificioAbierto}
@@ -2399,376 +3380,306 @@ export const Arena3D: React.FC<Arena3DProps> = (props) => {
         </div>
       )}
 
-      {/* Tarjeta de estadísticas nítidas + desglose contable de la unidad seleccionada */}
+      {/* Barra lateral épica ornamentada (borde derecho) — deja todo el fondo del tablero despejado */}
       {(() => {
-        const uidSel =
-          modo.tipo === 'ATACAR' || modo.tipo === 'DIVIDIR_GEMELOS'
-            ? modo.uidAtacante
-            : modo.tipo === 'CUBRIR'
-              ? modo.uidProtector
-              : null;
-        if (!uidSel) return null;
-        const sel = humano.soldados.find((s) => s.uid === uidSel);
-        if (!sel) return null;
-        const atqBase = sel.arquerosGemelos
-          ? REGLAS.ataqueArquerosGemelos
-          : CARTAS[sel.id].ataque ?? 0;
-        const bonoFase = bonoFaseDeLider(estado, humano);
-        const bonoAries =
-          humano.talismanActivo === 'Aries' && !humano.primerAtaqueAriesUsado
-            ? REGLAS.bonoAriesPrimerAtaque
-            : 0;
-        const atqSel = ataqueEfectivoDe(estado, humano, sel);
-        const pvMaxSel = pvMaxEfectivos(humano, sel);
-        const nombreSel =
-          sel.nombrePropio ??
-          (sel.arquerosGemelos
-            ? 'Arqueros gemelos'
-            : nombreCarta(sel.id, NATURALEZA_LIDER[humano.lider]));
-        const desgloseAtq: string[] = [`Base ${atqBase}`];
-        if (sel.bonusAtaque > 0) desgloseAtq.push(`+${sel.bonusAtaque} bono`);
-        if (bonoFase > 0) desgloseAtq.push(`+${bonoFase} fase`);
-        if (bonoAries > 0) desgloseAtq.push(`+${bonoAries} Aries`);
-        const pvBase = sel.pvMaxBase || CARTAS[sel.id].pv || 1;
-        const bonoLeo = humano.talismanActivo === 'Leo' ? REGLAS.bonoLeoPvSoldado : 0;
-        const bonoCob =
-          sel.id === 'guardian' && sel.cubriendoUid ? REGLAS.bonoGuardianCubriendo : 0;
-        const totalProt =
-          sel.escudo + (sel.escudoPrestado ?? 0) + sel.mantoTrascender;
+        const selUnidad =
+          esMiTurno && modo.tipo === 'ATACAR'
+            ? humano.soldados.find((s) => s.uid === modo.uidAtacante) ?? null
+            : null;
+        const tieneAccionesUnidad = Boolean(
+          puedeAtacarPueblo ||
+            puedeDividirGemelosSeleccionado ||
+            puedeUnirGemelosSeleccionado ||
+            puedeCubrirSeleccionado ||
+            (selUnidad && (selUnidad.cubriendoUid || selUnidad.prestandoEscudoUid)) ||
+            (orinDisponible && puedeUsarMartillo) ||
+            (resucitadoraDisponible && puedeUsarResucitadora) ||
+            puedeSacrificarSeleccionado ||
+            (selUnidad && selUnidad.turnosDormido === 0)
+        );
+        const bordeOrnamental = diaActual
+          ? 'border-[#e5b84b]/80 shadow-[0_8px_24px_rgba(0,0,0,0.65),inset_0_0_0_1px_rgba(255,229,153,0.32),0_0_12px_rgba(245,176,65,0.22)]'
+          : 'border-[#8ac2ff]/80 shadow-[0_8px_24px_rgba(0,0,0,0.68),inset_0_0_0_1px_rgba(191,226,255,0.32),0_0_12px_rgba(96,165,250,0.22)]';
+        const gemaCresta = diaActual
+          ? 'border-[#ffe299] bg-gradient-to-br from-[#f5c451] to-[#a6530d]'
+          : 'border-[#cfe8ff] bg-gradient-to-br from-[#7cc4ff] to-[#1e40af]';
+        const separadorOrnamental = diaActual ? 'via-[#e5b84b]/55' : 'via-[#8ac2ff]/55';
+        const etiquetaSeccion = diaActual ? 'text-[#f8d786]' : 'text-[#a8d4ff]';
+
+        if (!tieneAccionesUnidad && !hayModo) return null;
+
         return (
-          <div className="absolute left-2.5 bottom-14 z-10 w-[258px] rounded-xl border border-[#e2c680]/65 bg-[#0c162c]/96 px-3 py-2.5 text-[#f8f5ec] shadow-[0_12px_32px_rgba(0,0,0,0.6)] pointer-events-auto">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-display text-[13.5px] font-bold truncate text-[#ffe8ad]">
-                {nombreSel}
-              </span>
-              <span className="text-[10.5px] font-bold text-[#93c5fd] shrink-0">
-                {nombreCarril(sel.carril)}
-              </span>
-            </div>
-
-            <div className="mt-1.5 space-y-1 text-[11px] tabular-nums">
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-[#2b150c]/75 border border-[#f59e0b]/35 px-2 py-1">
-                <span className="font-extrabold text-[#ffcb6b]">⚔ ATQ {atqSel}</span>
-                <span className="text-[10px] text-[#fde68a]/90 truncate">
-                  {desgloseAtq.join(' · ')}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0d2a1f]/75 border border-[#4ade80]/30 px-2 py-1">
-                <span className="font-extrabold text-[#86efac]">
-                  ♥ PV {sel.pv}/{pvMaxSel}
-                </span>
-                <span className="text-[10px] text-[#bbf7d0]/90 truncate">
-                  Base {pvBase}
-                  {bonoLeo > 0 ? ` +${bonoLeo} Leo` : ''}
-                  {bonoCob > 0 ? ` +${bonoCob} cub.` : ''}
-                </span>
-              </div>
-
-              {(totalProt > 0 || sel.inmune || sel.trasciende) && (
-                <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#0b2540]/80 border border-[#38bdf8]/40 px-2 py-1 text-[10px] font-bold">
-                  {sel.escudo > 0 && (
-                    <span className="text-[#93c5fd]">Escudo +{sel.escudo}</span>
-                  )}
-                  {(sel.escudoPrestado ?? 0) > 0 && (
-                    <span className="text-[#67e8f9]">Prest. +{sel.escudoPrestado}</span>
-                  )}
-                  {sel.mantoTrascender > 0 && (
-                    <span className="text-[#e9d5ff]">Manto +{sel.mantoTrascender}</span>
-                  )}
-                  {sel.trasciende && (
-                    <span className="text-[#fde047]">★ Trasciende</span>
-                  )}
-                  {sel.inmune && (
-                    <span className="text-[#5eead4]">◎ Inmune</span>
-                  )}
+          <aside
+            aria-label="Acciones rápidas"
+            className="absolute right-1.5 sm:right-2 top-11 bottom-12 z-10 flex items-center pointer-events-none"
+          >
+            <div className="relative pointer-events-auto flex flex-col items-stretch max-h-full">
+              {/* Submenú de cambio de carril abierto hacia la izquierda (fuera del scroll para no recortarse) */}
+              {menuCarrilAbierto && selUnidad && selUnidad.turnosDormido === 0 && (
+                <div className="absolute right-full mr-2 bottom-4 w-[142px] rounded-xl border-2 border-[#38bdf8]/80 bg-[#091224]/98 p-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.75)] flex flex-col gap-1 z-30">
+                  <div className="flex items-center justify-between px-1 pb-0.5 border-b border-white/10">
+                    <span className="font-display text-[9.5px] font-bold uppercase tracking-wider text-[#93c5fd]">
+                      Mover ({REGLAS.costeCambiarCarril}h)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMenuCarrilAbierto(false)}
+                      aria-label="Cerrar selector de carril"
+                      className="text-[#94a3b8] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                  {([0, 1, 2] as Carril[]).map((c) => {
+                    const esActual = selUnidad.carril === c;
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        disabled={esActual || humano.horas < REGLAS.costeCambiarCarril}
+                        onClick={() => {
+                          setMenuCarrilAbierto(false);
+                          onCambiarCarril(selUnidad.uid, c);
+                        }}
+                        className={`w-full text-left px-2 py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer disabled:cursor-not-allowed transition-colors ${
+                          esActual
+                            ? 'bg-[#38bdf8]/22 text-[#7dd3fc] border border-[#38bdf8]/55'
+                            : 'bg-white/6 hover:bg-[#38bdf8] hover:text-[#081226] text-[#e2e8f0] disabled:opacity-35'
+                        }`}
+                      >
+                        {nombreCarril(c)}{esActual ? ' (actual)' : ''}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
-            </div>
 
-            <div className="mt-1.5 text-[10px] text-[#cbd5e1] leading-snug">
-              {sel.cubriendoUid
-                ? 'Cubriendo mismo carril (6 PV · no ataca)'
-                : sel.prestandoEscudoUid
-                  ? 'Prestando escudo (+3) · ataca libre'
-                  : sel.avanzado
-                    ? 'En territorio rival (puente cruzado)'
-                    : sel.turnosDormido > 0
-                      ? 'Dormido este turno'
-                      : 'Listo para actuar'}
+              {/* Cresta superior con gema celestial */}
+              <div className="relative flex items-center justify-center h-3 -mb-1.5 z-20 pointer-events-none" aria-hidden="true">
+                <span className={`w-2.5 h-2.5 rotate-45 border shadow ${gemaCresta}`} />
+              </div>
+
+              {/* Marco forjado principal de la barra lateral */}
+              <div
+                className={`w-[64px] sm:w-[74px] max-h-full overflow-y-auto eq-scroll rounded-2xl border-2 bg-gradient-to-b from-[#161c36]/96 via-[#0d1226]/97 to-[#080b18]/98 px-1.5 pt-2.5 pb-2.5 flex flex-col gap-1.5 ${bordeOrnamental}`}
+              >
+                {/* Bloque de acciones tácticas de la unidad seleccionada */}
+                {tieneAccionesUnidad && (
+                  <div className="flex flex-col gap-1">
+                    {puedeAtacarPueblo && (
+                      <button
+                        type="button"
+                        onClick={callbacksRef.current.onClickPuebloRival}
+                        className="w-full flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl border border-[#fca5a5]/70 bg-gradient-to-b from-[#dc2626] to-[#7f1d1d] hover:brightness-110 text-white text-[9.5px] font-extrabold leading-tight cursor-pointer shadow"
+                      >
+                        <Castle className="w-3.5 h-3.5" />
+                        <span>Castillo</span>
+                        <span className="text-[9px] text-[#fef08a] tabular-nums">-{danioAlPueblo}</span>
+                      </button>
+                    )}
+                    {puedeDividirGemelosSeleccionado && (
+                      <button
+                        type="button"
+                        onClick={onIniciarDividirGemelosSeleccionado}
+                        className="w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border border-[#fef08a]/70 bg-gradient-to-b from-[#f5c451] to-[#b47a12] hover:brightness-110 text-[#171209] text-[9.5px] font-extrabold leading-none cursor-pointer"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>3+3</span>
+                      </button>
+                    )}
+                    {puedeUnirGemelosSeleccionado && (
+                      <button
+                        type="button"
+                        onClick={onIniciarUnirGemelosSeleccionado}
+                        className="w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border border-[#86efac]/65 bg-gradient-to-b from-[#16a34a] to-[#14532d] hover:brightness-110 text-white text-[9.5px] font-extrabold leading-none cursor-pointer"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>Unir</span>
+                      </button>
+                    )}
+                    {puedeCubrirSeleccionado && (
+                      <button
+                        type="button"
+                        onClick={onIniciarCubrirSeleccionado}
+                        className="w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border border-[#93c5fd]/65 bg-gradient-to-b from-[#2563eb] to-[#1e3a8a] hover:brightness-110 text-white text-[9.5px] font-extrabold leading-none cursor-pointer"
+                      >
+                        <Shield className="w-3.5 h-3.5" />
+                        <span>Cubrir</span>
+                      </button>
+                    )}
+                    {selUnidad && (selUnidad.cubriendoUid || selUnidad.prestandoEscudoUid) && (
+                      <button
+                        type="button"
+                        onClick={() => onDejarDeCubrir(selUnidad.uid)}
+                        className="w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border border-[#67e8f9]/65 bg-gradient-to-b from-[#0e7490] to-[#164e63] hover:brightness-110 text-[#ecfeff] text-[9px] font-extrabold leading-tight cursor-pointer"
+                      >
+                        <Shield className="w-3.5 h-3.5" />
+                        <span>{selUnidad.prestandoEscudoUid ? 'Devol.' : 'Soltar'}</span>
+                      </button>
+                    )}
+                    {orinDisponible && puedeUsarMartillo && (
+                      <button
+                        type="button"
+                        onClick={onClickMartillo}
+                        className="w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border border-[#d8b4fe]/70 bg-gradient-to-b from-[#9333ea] to-[#4c1d95] hover:brightness-110 text-white text-[9.5px] font-extrabold leading-none cursor-pointer"
+                        title="Martillo"
+                      >
+                        <Hammer className="w-3.5 h-3.5" />
+                        <span>Mart.</span>
+                      </button>
+                    )}
+                    {resucitadoraDisponible && puedeUsarResucitadora && (
+                      <button
+                        type="button"
+                        onClick={onClickResucitadora}
+                        className="w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border border-[#5eead4]/70 bg-gradient-to-b from-[#0d9488] to-[#115e59] hover:brightness-110 text-white text-[9.5px] font-extrabold leading-none cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Rev.</span>
+                      </button>
+                    )}
+                    {puedeSacrificarSeleccionado && (
+                      <button
+                        type="button"
+                        onClick={onSacrificarSeleccionado}
+                        className="w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border border-[#fca5a5]/55 bg-gradient-to-b from-[#991b1b] to-[#450a0a] hover:brightness-110 text-[#fecaca] text-[9.5px] font-extrabold leading-none cursor-pointer"
+                      >
+                        <Flame className="w-3.5 h-3.5 text-[#fb923c]" />
+                        <span>+1h</span>
+                      </button>
+                    )}
+                    {selUnidad && selUnidad.turnosDormido === 0 && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={humano.horas < REGLAS.costeCambiarCarril}
+                          onClick={() => setMenuCarrilAbierto((v) => !v)}
+                          title={`Cambiar carril (${REGLAS.costeCambiarCarril}h)`}
+                          className={`w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl border text-[9.5px] font-extrabold leading-none cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-colors ${
+                            menuCarrilAbierto
+                              ? 'border-[#38bdf8] bg-[#0ea5e9] text-[#081226]'
+                              : 'border-[#38bdf8]/60 bg-gradient-to-b from-[#162a4f] to-[#0b162c] hover:brightness-115 text-[#bae6fd]'
+                          }`}
+                        >
+                          <span>⇄ {selUnidad.carril === 0 ? 'I' : selUnidad.carril === 1 ? 'C' : 'D'}</span>
+                          <span className="text-[8.5px] opacity-80">Carril</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={humano.horas < REGLAS.costeCruzarPuente}
+                          onClick={() => onCruzarPuente(selUnidad.uid)}
+                          className="w-full py-1.5 rounded-xl border border-[#7dd3fc]/65 bg-gradient-to-b from-[#0284c7] to-[#0c4a6e] hover:brightness-110 disabled:opacity-35 text-white text-[9.5px] font-extrabold cursor-pointer disabled:cursor-not-allowed"
+                          title={
+                            selUnidad.avanzado
+                              ? `Regresar a tu lado (${REGLAS.costeCruzarPuente}h)`
+                              : `Cruzar el puente (${REGLAS.costeCruzarPuente}h)`
+                          }
+                        >
+                          {selUnidad.avanzado ? 'Volver' : 'Puente'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {tieneAccionesUnidad && hayModo && (
+                  <div className={`h-px w-full bg-gradient-to-r from-transparent ${separadorOrnamental} to-transparent my-0.5`} aria-hidden="true" />
+                )}
+
+                {/* Control para cancelar acción */}
+                {hayModo && (
+                  <div className="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      onClick={onCancelarModo}
+                      aria-label="Cancelar acción"
+                      className="w-full py-1.5 rounded-xl border border-white/30 bg-[#1a223f] hover:bg-white/15 text-[10px] font-extrabold text-white cursor-pointer"
+                    >
+                      ✕ Salir
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Cresta inferior con gema celestial */}
+              <div className="relative flex items-center justify-center h-3 -mt-1.5 z-20 pointer-events-none" aria-hidden="true">
+                <span className={`w-2.5 h-2.5 rotate-45 border shadow ${gemaCresta}`} />
+              </div>
             </div>
-          </div>
+          </aside>
         );
       })()}
 
-      {/* Barra inferior de acciones rápidas compacta */}
-      <div className="absolute bottom-2 left-2 right-2 z-10 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
-        <div className="flex items-center gap-1.5 pointer-events-auto">
-          {modo.tipo === 'DESPLEGAR' ? (
-            <>
-              <span className="px-2 py-1 rounded-lg border border-[#facc15]/55 bg-[#101830]/94 text-[10px] font-bold text-[#fef08a]">
-                Carril:
-              </span>
-              {([0, 1, 2] as Carril[]).map((c) => (
-                <button
-                  key={`dep-${c}`}
-                  type="button"
-                  onClick={() => onDesplegarEnCarril?.(c)}
-                  className="px-2 py-1 rounded-lg bg-[#eab308] hover:bg-[#facc15] text-[#171209] text-[10.5px] font-extrabold cursor-pointer shadow"
-                >
-                  {c === 0 ? 'Izq' : c === 1 ? 'Cen' : 'Der'}
-                </button>
-              ))}
-              {CARTAS[modo.idCarta].tipo !== 'defensa' && (
-                <button
-                  type="button"
-                  disabled={
-                    tributosAtaque.length <= modo.bonosAtq ||
-                    humano.bonosUsadosRonda + modo.bonosAtq + modo.bonosDef >= REGLAS.maxBonosTierraPorRonda
-                  }
-                  onClick={() => onAjustarBonoPreDespliegue?.('aumento', 1)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-[#f6b85b]/80 bg-gradient-to-b from-[#9c2a1b] via-[#701a11] to-[#430f0a] hover:brightness-110 disabled:opacity-40 text-[10.5px] font-extrabold text-[#ffe7be] shadow-[0_3px_10px_rgba(234,88,12,0.4),inset_0_1px_0_rgba(255,235,190,0.45)] cursor-pointer disabled:cursor-not-allowed transition-all"
-                >
-                  <Swords className="w-3 h-3 text-[#ffd47a]" />
-                  <span>+ATQ</span>
-                  <span className="px-1 rounded bg-black/35 text-[#fef08a] tabular-nums">{modo.bonosAtq}</span>
-                </button>
-              )}
+      {/* Dos botones pequeños de bonos (ATQ / DEF) siempre visibles en la esquina inferior derecha del tablero */}
+      <div className="absolute bottom-2 right-2 z-20 flex items-center gap-1.5">
+        {modo.tipo === 'DESPLEGAR' ? (
+          <>
+            {CARTAS[modo.idCarta].tipo !== 'defensa' && (
               <button
                 type="button"
                 disabled={
-                  tributosDefensa.length <= modo.bonosDef ||
+                  tributosAtaque.length <= modo.bonosAtq ||
                   humano.bonosUsadosRonda + modo.bonosAtq + modo.bonosDef >= REGLAS.maxBonosTierraPorRonda
                 }
-                onClick={() => onAjustarBonoPreDespliegue?.('proteccion', 1)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-[#7dd3fc]/80 bg-gradient-to-b from-[#1a4c8a] via-[#123363] to-[#0b1f40] hover:brightness-110 disabled:opacity-40 text-[10.5px] font-extrabold text-[#dff4ff] shadow-[0_3px_10px_rgba(56,189,248,0.38),inset_0_1px_0_rgba(186,230,253,0.48)] cursor-pointer disabled:cursor-not-allowed transition-all"
+                onClick={() => onAjustarBonoPreDespliegue?.('aumento', 1)}
+                title="Añadir bono de ataque al desplegar"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-extrabold shadow-[0_6px_16px_rgba(0,0,0,0.65)] transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                  modo.bonosAtq > 0
+                    ? 'border-[#ffe394] bg-gradient-to-b from-[#b83714] to-[#5c1608] text-[#fff4d6]'
+                    : 'border-[#f6b85b]/80 bg-gradient-to-b from-[#8f2618] to-[#3d0d09] text-[#ffe7be] hover:brightness-115'
+                }`}
               >
-                <Shield className="w-3 h-3 text-[#7dd3fc]" />
-                <span>+ESC</span>
-                <span className="px-1 rounded bg-black/35 text-[#bae6fd] tabular-nums">{modo.bonosDef}</span>
+                <Swords className="w-3 h-3 text-[#ffd47a]" />
+                <span>+{modo.bonosAtq}</span>
               </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                disabled={!esMiTurno || tributosAtaque.length === 0}
-                onClick={() =>
-                  tributosAtaque[0] && onSeleccionarTributo(tributosAtaque[0].indice)
-                }
-                title={`Aumento de ataque (${tributosAtaque.length} disponibles · ${humano.bonosUsadosRonda}/${REGLAS.maxBonosTierraPorRonda} usados esta ronda)`}
-                className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-[#f5b95b]/80 bg-gradient-to-b from-[#8f2618] via-[#66180f] to-[#3d0d09] hover:brightness-115 active:translate-y-px disabled:opacity-38 text-[10.5px] font-extrabold text-[#ffebd0] shadow-[0_4px_12px_rgba(234,88,12,0.35),inset_0_1px_0_rgba(255,228,175,0.42)] cursor-pointer disabled:cursor-not-allowed transition-all"
-              >
-                <span className="w-4.5 h-4.5 rounded-lg bg-[#2e0c07]/85 border border-[#fbbf24]/50 flex items-center justify-center">
-                  <Swords className="w-2.5 h-2.5 text-[#ffd26a]" />
-                </span>
-                <span className="font-display tracking-wide text-[10.5px]">ATQ</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-black/40 border border-[#fbbf24]/30 text-[#fde047] tabular-nums leading-none">
-                  {tributosAtaque.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={!esMiTurno || tributosDefensa.length === 0}
-                onClick={() =>
-                  tributosDefensa[0] && onSeleccionarTributo(tributosDefensa[0].indice)
-                }
-                title={`Protección extra (${tributosDefensa.length} disponibles · ${humano.bonosUsadosRonda}/${REGLAS.maxBonosTierraPorRonda} usados esta ronda)`}
-                className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-[#7dd3fc]/80 bg-gradient-to-b from-[#1a4e8c] via-[#113563] to-[#0a2040] hover:brightness-115 active:translate-y-px disabled:opacity-38 text-[10.5px] font-extrabold text-[#e0f5ff] shadow-[0_4px_12px_rgba(56,189,248,0.32),inset_0_1px_0_rgba(186,230,253,0.45)] cursor-pointer disabled:cursor-not-allowed transition-all"
-              >
-                <span className="w-4.5 h-4.5 rounded-lg bg-[#081933]/85 border border-[#38bdf8]/50 flex items-center justify-center">
-                  <Shield className="w-2.5 h-2.5 text-[#7dd3fc]" />
-                </span>
-                <span className="font-display tracking-wide text-[10.5px]">DEF</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-black/40 border border-[#38bdf8]/30 text-[#bae6fd] tabular-nums leading-none">
-                  {tributosDefensa.length}
-                </span>
-              </button>
-            </>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1 pointer-events-auto">
-          {puedeAtacarPueblo && (
+            )}
             <button
               type="button"
-              onClick={callbacksRef.current.onClickPuebloRival}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#dc2626] hover:bg-[#ef4444] text-white text-[10.5px] font-bold shadow cursor-pointer"
+              disabled={
+                tributosDefensa.length <= modo.bonosDef ||
+                humano.bonosUsadosRonda + modo.bonosAtq + modo.bonosDef >= REGLAS.maxBonosTierraPorRonda
+              }
+              onClick={() => onAjustarBonoPreDespliegue?.('proteccion', 1)}
+              title="Añadir bono de escudo al desplegar"
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-extrabold shadow-[0_6px_16px_rgba(0,0,0,0.65)] transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                modo.bonosDef > 0
+                  ? 'border-[#b0e8ff] bg-gradient-to-b from-[#1a679c] to-[#0a2d4f] text-[#e6f7ff]'
+                  : 'border-[#7dd3fc]/80 bg-gradient-to-b from-[#1a4c8a] to-[#0b1f40] text-[#dff4ff] hover:brightness-115'
+              }`}
             >
-              <Castle className="w-3 h-3" />
-              Castillo ({danioAlPueblo})
+              <Shield className="w-3 h-3 text-[#7dd3fc]" />
+              <span>+{modo.bonosDef}</span>
             </button>
-          )}
-          {puedeDividirGemelosSeleccionado && (
+          </>
+        ) : (
+          <>
             <button
               type="button"
-              onClick={onIniciarDividirGemelosSeleccionado}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#eab308] hover:bg-[#facc15] text-[#171209] text-[10.5px] font-extrabold shadow cursor-pointer"
+              disabled={!esMiTurno || tributosAtaque.length === 0}
+              onClick={() => {
+                if (tributosAtaque[0]) onSeleccionarTributo(tributosAtaque[0].indice);
+              }}
+              title="Usar bono de ataque en una unidad"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#f5b95b]/80 bg-gradient-to-b from-[#8f2618] to-[#3d0d09] hover:brightness-115 disabled:opacity-35 text-[10px] font-extrabold text-[#ffebd0] shadow-[0_6px_16px_rgba(0,0,0,0.65)] cursor-pointer disabled:cursor-not-allowed"
             >
-              <Users className="w-3 h-3" />
-              3+3
+              <Swords className="w-3 h-3 text-[#ffd26a]" />
+              <span className="tabular-nums">{tributosAtaque.length}</span>
             </button>
-          )}
-          {puedeUnirGemelosSeleccionado && (
             <button
               type="button"
-              onClick={onIniciarUnirGemelosSeleccionado}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#16a34a] hover:bg-[#22c55e] text-white text-[10.5px] font-bold cursor-pointer"
+              disabled={!esMiTurno || tributosDefensa.length === 0}
+              onClick={() => {
+                if (tributosDefensa[0]) onSeleccionarTributo(tributosDefensa[0].indice);
+              }}
+              title="Usar bono de escudo en una unidad"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#7dd3fc]/80 bg-gradient-to-b from-[#1a4e8c] to-[#0a2040] hover:brightness-115 disabled:opacity-35 text-[10px] font-extrabold text-[#e0f5ff] shadow-[0_6px_16px_rgba(0,0,0,0.65)] cursor-pointer disabled:cursor-not-allowed"
             >
-              <Users className="w-3 h-3" />
-              Unir
+              <Shield className="w-3 h-3 text-[#7dd3fc]" />
+              <span className="tabular-nums">{tributosDefensa.length}</span>
             </button>
-          )}
-          {puedeCubrirSeleccionado && (
-            <button
-              type="button"
-              onClick={onIniciarCubrirSeleccionado}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#2563eb] hover:bg-[#3b82f6] text-white text-[10.5px] font-bold cursor-pointer"
-            >
-              <Shield className="w-3 h-3" />
-              Cubrir
-            </button>
-          )}
-          {esMiTurno &&
-            modo.tipo === 'ATACAR' &&
-            (() => {
-              const sel = humano.soldados.find((s) => s.uid === modo.uidAtacante);
-              if (!sel || (!sel.cubriendoUid && !sel.prestandoEscudoUid)) return null;
-              return (
-                <button
-                  type="button"
-                  onClick={() => onDejarDeCubrir(sel.uid)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0e7490] hover:bg-[#0891b2] text-[#ecfeff] text-[10.5px] font-bold cursor-pointer"
-                >
-                  <Shield className="w-3 h-3" />
-                  {sel.prestandoEscudoUid ? 'Devolver (0h)' : 'Soltar (0h)'}
-                </button>
-              );
-            })()}
-          {orinDisponible && puedeUsarMartillo && (
-            <button
-              type="button"
-              onClick={onClickMartillo}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#9333ea] hover:bg-[#a855f7] text-white text-[10.5px] font-bold cursor-pointer"
-              title="Martillo"
-            >
-              <Hammer className="w-3 h-3" />
-              Mart.
-            </button>
-          )}
-          {resucitadoraDisponible && puedeUsarResucitadora && (
-            <button
-              type="button"
-              onClick={onClickResucitadora}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0d9488] hover:bg-[#14b8a6] text-white text-[10.5px] font-bold cursor-pointer"
-            >
-              <Sparkles className="w-3 h-3" />
-              Rev.
-            </button>
-          )}
-          {puedeSacrificarSeleccionado && (
-            <button
-              type="button"
-              onClick={onSacrificarSeleccionado}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#7f1d1d] hover:bg-[#991b1b] text-[#fecaca] text-[10.5px] font-bold cursor-pointer"
-            >
-              <Flame className="w-3 h-3" />
-              +1h
-            </button>
-          )}
-          {esMiTurno &&
-            modo.tipo === 'ATACAR' &&
-            (() => {
-              const sel = humano.soldados.find((s) => s.uid === modo.uidAtacante);
-              if (!sel || sel.turnosDormido > 0) return null;
-              return (
-                <>
-                  {/* Botón compacto desplegable para cambiar de carril (evita toques accidentales) */}
-                  <div className="relative">
-                    <button
-                      type="button"
-                      disabled={humano.horas < REGLAS.costeCambiarCarril}
-                      onClick={() => setMenuCarrilAbierto((v) => !v)}
-                      title={`Cambiar carril (${REGLAS.costeCambiarCarril}h)`}
-                      className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-colors ${
-                        menuCarrilAbierto
-                          ? 'border-[#38bdf8] bg-[#0ea5e9] text-[#081226]'
-                          : 'border-[#38bdf8]/45 bg-[#101830]/92 hover:bg-[#17284a] text-[#bae6fd]'
-                      }`}
-                    >
-                      <span>⇄ {sel.carril === 0 ? 'I' : sel.carril === 1 ? 'C' : 'D'}</span>
-                    </button>
-                    {menuCarrilAbierto && (
-                      <div className="absolute bottom-full right-0 mb-1.5 w-[138px] rounded-xl border border-[#38bdf8]/65 bg-[#0b1429]/98 p-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.7)] flex flex-col gap-1 z-30">
-                        <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#93c5fd] px-1">
-                          Mover ({REGLAS.costeCambiarCarril}h)
-                        </div>
-                        {([0, 1, 2] as Carril[]).map((c) => {
-                          const esActual = sel.carril === c;
-                          return (
-                            <button
-                              key={c}
-                              type="button"
-                              disabled={esActual || humano.horas < REGLAS.costeCambiarCarril}
-                              onClick={() => {
-                                setMenuCarrilAbierto(false);
-                                onCambiarCarril(sel.uid, c);
-                              }}
-                              className={`w-full text-left px-2 py-1 rounded-lg text-[10.5px] font-bold cursor-pointer disabled:cursor-not-allowed transition-colors ${
-                                esActual
-                                  ? 'bg-[#38bdf8]/25 text-[#7dd3fc] border border-[#38bdf8]/50'
-                                  : 'bg-white/6 hover:bg-[#38bdf8] hover:text-[#081226] text-[#e2e8f0] disabled:opacity-35'
-                              }`}
-                            >
-                              {nombreCarril(c)}{esActual ? ' (actual)' : ''}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={humano.horas < REGLAS.costeCruzarPuente}
-                    onClick={() => onCruzarPuente(sel.uid)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0284c7] hover:bg-[#0ea5e9] disabled:opacity-40 text-white text-[10.5px] font-bold cursor-pointer disabled:cursor-not-allowed"
-                    title={
-                      sel.avanzado
-                        ? `Regresar a tu lado (${REGLAS.costeCruzarPuente}h)`
-                        : `Cruzar el puente (${REGLAS.costeCruzarPuente}h)`
-                    }
-                  >
-                    {sel.avanzado ? 'Volver' : 'Puente'}
-                  </button>
-                </>
-              );
-            })()}
-          {hayModo && (
-            <button
-              type="button"
-              onClick={onCancelarModo}
-              className="px-2 py-1 rounded-lg border border-white/25 bg-[#101830]/92 hover:bg-white/15 text-[10.5px] font-bold text-white cursor-pointer"
-            >
-              ✕
-            </button>
-          )}
-          {esMiTurno && (
-            <button
-              type="button"
-              onClick={onPasarTurno}
-              className="px-2.5 py-1 rounded-lg border border-[#e5b34c]/60 bg-[#101830]/94 hover:bg-[#e5b34c] hover:text-[#171209] text-[10.5px] font-bold text-[#ffe29e] transition-colors cursor-pointer"
-            >
-              Pasar
-            </button>
-          )}
-        </div>
+          </>
+        )}
       </div>
-
-      {!edificioAbierto && (
-        <div className="absolute top-12 right-2.5 z-10 pointer-events-none hidden sm:block text-[10px] text-[#cbd5e1]/80 bg-[#101830]/70 px-2 py-0.5 rounded-md">
-          Arrastra para rotar · Rueda para zoom
-        </div>
-      )}
     </section>
   );
 };

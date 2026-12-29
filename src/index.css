@@ -97,65 +97,78 @@
   --eq-ornate-glow: rgba(96, 165, 250, 0.28);
 }
 
-/* Adorno sutil en esquinas y filigrana para paneles exteriores */
-.eq-ornate-frame {
-  position: relative;
-  border-color: var(--eq-ornate-accent, var(--eq-border-strong));
-  background-image:
-    linear-gradient(135deg, var(--eq-ornate-glow, rgba(240, 190, 86, 0.14)) 0%, transparent 32%),
-    linear-gradient(315deg, var(--eq-ornate-glow, rgba(240, 190, 86, 0.14)) 0%, transparent 32%);
-}
+@layer components {
+  /* Adorno sutil en esquinas y filigrana para paneles exteriores */
+  .eq-ornate-frame {
+    position: relative;
+    border-color: var(--eq-ornate-accent, var(--eq-border-strong));
+    background-image:
+      linear-gradient(135deg, var(--eq-ornate-glow, rgba(240, 190, 86, 0.14)) 0%, transparent 32%),
+      linear-gradient(315deg, var(--eq-ornate-glow, rgba(240, 190, 86, 0.14)) 0%, transparent 32%);
+  }
 
-.eq-ornate-frame::before,
-.eq-ornate-frame::after {
-  content: '';
-  position: absolute;
-  width: 11px;
-  height: 11px;
-  pointer-events: none;
-  border-color: var(--eq-ornate-accent, rgba(245, 208, 128, 0.8));
-  border-style: solid;
-}
+  .eq-ornate-frame::before,
+  .eq-ornate-frame::after {
+    content: '';
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+    border-color: var(--eq-ornate-accent, rgba(245, 208, 128, 0.85));
+    border-style: solid;
+    box-sizing: border-box;
+  }
 
-.eq-ornate-frame::before {
-  top: -1px;
-  left: -1px;
-  border-width: 2px 0 0 2px;
-  border-top-left-radius: 10px;
-}
+  .eq-ornate-frame::before {
+    top: -1px;
+    left: -1px;
+    border-width: 2px 0 0 2px;
+    border-top-left-radius: inherit;
+  }
 
-.eq-ornate-frame::after {
-  bottom: -1px;
-  right: -1px;
-  border-width: 0 2px 2px 0;
-  border-bottom-right-radius: 10px;
-}
+  .eq-ornate-frame::after {
+    bottom: -1px;
+    right: -1px;
+    border-width: 0 2px 2px 0;
+    border-bottom-right-radius: inherit;
+  }
 
-.eq-ornate-header {
-  border-bottom: 1.5px solid var(--eq-ornate-accent, var(--eq-border-strong));
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), 0 1px 0 var(--eq-ornate-glow, rgba(240, 190, 86, 0.2));
-}
+  .eq-board-panel.eq-ornate-frame::before {
+    top: -2px;
+    left: -2px;
+  }
 
-.eq-ornate-header::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: -3px;
-  width: 48%;
-  max-width: 420px;
-  height: 2px;
-  transform: translateX(-50%);
-  background: linear-gradient(90deg, transparent, var(--eq-ornate-accent, #f0be56), transparent);
-  pointer-events: none;
-}
+  .eq-board-panel.eq-ornate-frame::after {
+    bottom: -2px;
+    right: -2px;
+  }
 
-.eq-celestial-divider {
-  display: inline-block;
-  width: 4px;
-  height: 4px;
-  transform: rotate(45deg);
-  background: var(--eq-ornate-accent, var(--eq-accent));
-  opacity: 0.85;
+  .eq-ornate-header {
+    border-bottom: 1.5px solid var(--eq-ornate-accent, var(--eq-border-strong));
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), 0 1px 0 var(--eq-ornate-glow, rgba(240, 190, 86, 0.2));
+  }
+
+  .eq-ornate-header::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -3px;
+    width: 48%;
+    max-width: 420px;
+    height: 2px;
+    transform: translateX(-50%);
+    background: linear-gradient(90deg, transparent, var(--eq-ornate-accent, #f0be56), transparent);
+    pointer-events: none;
+  }
+
+  .eq-celestial-divider {
+    display: inline-block;
+    width: 4px;
+    height: 4px;
+    transform: rotate(45deg);
+    background: var(--eq-ornate-accent, var(--eq-accent));
+    opacity: 0.85;
+  }
 }
 
 @layer base {
@@ -468,28 +481,30 @@
    Estilo de mesa estilo Hearthstone: biseles, engastes de joyas y cristales
    ===================================================================== */
 
-.eq-board-panel {
-  border: 2px solid var(--eq-border-strong);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 210, 0.22),
-    inset 0 0 28px rgba(0, 0, 0, 0.26),
-    0 10px 24px rgba(0, 0, 0, 0.32);
-}
+@layer components {
+  .eq-board-panel {
+    border: 2px solid var(--eq-border-strong);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 244, 210, 0.22),
+      inset 0 0 28px rgba(0, 0, 0, 0.26),
+      0 10px 24px rgba(0, 0, 0, 0.32);
+  }
 
-.theme-day .eq-board-panel {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    inset 0 0 22px rgba(120, 82, 24, 0.12),
-    0 10px 24px rgba(40, 26, 8, 0.22);
-}
+  .theme-day .eq-board-panel {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.65),
+      inset 0 0 22px rgba(120, 82, 24, 0.12),
+      0 10px 24px rgba(40, 26, 8, 0.22);
+  }
 
-.eq-board-well {
-  border: 1px solid var(--eq-border);
-  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.24);
-}
+  .eq-board-well {
+    border: 1px solid var(--eq-border);
+    box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.24);
+  }
 
-.theme-day .eq-board-well {
-  box-shadow: inset 0 2px 8px rgba(96, 66, 20, 0.14);
+  .theme-day .eq-board-well {
+    box-shadow: inset 0 2px 8px rgba(96, 66, 20, 0.14);
+  }
 }
 
 .eq-hero-medallion {
@@ -611,13 +626,14 @@
    Arena unificada estilo TFT: fuego solar / cristales de hielo lunar
    ===================================================================== */
 
-.eq-info-bar {
-  background: var(--eq-surface);
-  backdrop-filter: blur(10px);
-  border: 1.5px solid var(--eq-border-strong);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 210, 0.2),
-    0 6px 18px rgba(0, 0, 0, 0.34);
+@layer components {
+  .eq-info-bar {
+    background: var(--eq-surface);
+    border: 1.5px solid var(--eq-border-strong);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 244, 210, 0.2),
+      0 6px 18px rgba(0, 0, 0, 0.34);
+  }
 }
 
 .eq-arena-solar {
@@ -668,93 +684,95 @@
   animation: eq-attack-flash 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.eq-card-solar {
-  border-color: rgba(245, 186, 72, 0.88);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 232, 168, 0.25),
-    0 5px 12px rgba(48, 26, 4, 0.36);
-}
+@layer components {
+  .eq-card-solar {
+    border-color: rgba(245, 186, 72, 0.88);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 232, 168, 0.25),
+      0 5px 12px rgba(48, 26, 4, 0.36);
+  }
 
-.eq-card-lunar {
-  border-color: rgba(132, 188, 255, 0.88);
-  box-shadow:
-    inset 0 0 0 1px rgba(214, 236, 255, 0.25),
-    0 5px 12px rgba(8, 22, 54, 0.42);
-}
+  .eq-card-lunar {
+    border-color: rgba(132, 188, 255, 0.88);
+    box-shadow:
+      inset 0 0 0 1px rgba(214, 236, 255, 0.25),
+      0 5px 12px rgba(8, 22, 54, 0.42);
+  }
 
-.eq-card-surface {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(0, 0, 0, 0.22) 100%),
-    var(--eq-card-bg);
-}
+  .eq-card-surface {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(0, 0, 0, 0.22) 100%),
+      var(--eq-card-bg);
+  }
 
-.eq-arena-unit {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(0, 0, 0, 0.28) 100%),
-    var(--eq-card-bg);
-}
+  .eq-arena-unit {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(0, 0, 0, 0.28) 100%),
+      var(--eq-card-bg);
+  }
 
-.eq-arena-defensa {
-  background: linear-gradient(180deg, rgba(130, 174, 240, 0.14) 0%, rgba(18, 28, 54, 0.94) 100%);
-}
+  .eq-arena-defensa {
+    background: linear-gradient(180deg, rgba(130, 174, 240, 0.14) 0%, rgba(18, 28, 54, 0.94) 100%);
+  }
 
-.eq-card-defensa {
-  border-color: rgba(136, 178, 240, 0.88);
-  box-shadow:
-    inset 0 0 0 1px rgba(208, 228, 255, 0.28),
-    0 6px 14px rgba(10, 22, 48, 0.48);
-}
+  .eq-card-defensa {
+    border-color: rgba(136, 178, 240, 0.88);
+    box-shadow:
+      inset 0 0 0 1px rgba(208, 228, 255, 0.28),
+      0 6px 14px rgba(10, 22, 48, 0.48);
+  }
 
-.eq-card-hada-solar {
-  border-color: rgba(255, 210, 92, 0.94);
-  box-shadow:
-    inset 0 0 12px rgba(255, 188, 54, 0.22),
-    0 6px 16px rgba(112, 54, 6, 0.48);
-}
+  .eq-card-hada-solar {
+    border-color: rgba(255, 210, 92, 0.94);
+    box-shadow:
+      inset 0 0 12px rgba(255, 188, 54, 0.22),
+      0 6px 16px rgba(112, 54, 6, 0.48);
+  }
 
-.eq-card-hada-lunar {
-  border-color: rgba(154, 208, 255, 0.94);
-  box-shadow:
-    inset 0 0 12px rgba(124, 188, 255, 0.24),
-    0 6px 16px rgba(12, 28, 74, 0.52);
-}
+  .eq-card-hada-lunar {
+    border-color: rgba(154, 208, 255, 0.94);
+    box-shadow:
+      inset 0 0 12px rgba(124, 188, 255, 0.24),
+      0 6px 16px rgba(12, 28, 74, 0.52);
+  }
 
-.eq-card-especial {
-  border-color: rgba(255, 152, 82, 0.92);
-  box-shadow:
-    inset 0 0 12px rgba(132, 212, 255, 0.18),
-    0 6px 16px rgba(56, 16, 48, 0.5);
-}
+  .eq-card-especial {
+    border-color: rgba(255, 152, 82, 0.92);
+    box-shadow:
+      inset 0 0 12px rgba(132, 212, 255, 0.18),
+      0 6px 16px rgba(56, 16, 48, 0.5);
+  }
 
-/* Marcos de categoría de carta pedidos */
-.eq-card-cat-campeon {
-  border-color: #ef4444;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 160, 160, 0.42),
-    inset 0 0 14px rgba(239, 68, 68, 0.24),
-    0 6px 18px rgba(127, 29, 29, 0.62);
-}
+  /* Marcos de categoría de carta pedidos */
+  .eq-card-cat-campeon {
+    border-color: #ef4444;
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 160, 160, 0.42),
+      inset 0 0 14px rgba(239, 68, 68, 0.24),
+      0 6px 18px rgba(127, 29, 29, 0.62);
+  }
 
-.eq-card-cat-comun {
-  border-color: #22c55e;
-  box-shadow:
-    inset 0 0 0 1px rgba(167, 243, 208, 0.38),
-    inset 0 0 12px rgba(34, 197, 94, 0.2),
-    0 5px 15px rgba(20, 83, 45, 0.55);
-}
+  .eq-card-cat-comun {
+    border-color: #22c55e;
+    box-shadow:
+      inset 0 0 0 1px rgba(167, 243, 208, 0.38),
+      inset 0 0 12px rgba(34, 197, 94, 0.2),
+      0 5px 15px rgba(20, 83, 45, 0.55);
+  }
 
-.eq-card-cat-especial {
-  border-color: #a855f7;
-  box-shadow:
-    inset 0 0 0 1px rgba(233, 213, 255, 0.4),
-    inset 0 0 14px rgba(168, 85, 247, 0.24),
-    0 6px 18px rgba(88, 28, 135, 0.62);
-}
+  .eq-card-cat-especial {
+    border-color: #a855f7;
+    box-shadow:
+      inset 0 0 0 1px rgba(233, 213, 255, 0.4),
+      inset 0 0 14px rgba(168, 85, 247, 0.24),
+      0 6px 18px rgba(88, 28, 135, 0.62);
+  }
 
-.eq-card-cat-defensa {
-  border-color: #3b82f6;
-  box-shadow:
-    inset 0 0 0 1px rgba(191, 219, 254, 0.4),
-    inset 0 0 14px rgba(59, 130, 246, 0.22),
-    0 6px 18px rgba(30, 58, 138, 0.6);
+  .eq-card-cat-defensa {
+    border-color: #3b82f6;
+    box-shadow:
+      inset 0 0 0 1px rgba(191, 219, 254, 0.4),
+      inset 0 0 14px rgba(59, 130, 246, 0.22),
+      0 6px 18px rgba(30, 58, 138, 0.6);
+  }
 }
 
 /* Difuminado suave sin bordes para edificios realistas del pueblo */
@@ -786,8 +804,7 @@
 
 .eq-arena-slot {
   border: 1.5px dashed rgba(255, 232, 180, 0.28);
-  background: rgba(12, 10, 18, 0.34);
-  backdrop-filter: blur(2px);
+  background: rgba(12, 10, 18, 0.42);
 }
 
 .eq-arena-slot-def {
@@ -805,7 +822,6 @@
   );
   border-top: 1px solid rgba(255, 224, 148, 0.36);
   border-bottom: 1px solid rgba(255, 224, 148, 0.36);
-  backdrop-filter: blur(6px);
 }
 
 .eq-arena-lunar .eq-equinox-seam {
@@ -892,7 +908,6 @@
   border-top-right-radius: 999px;
   border-bottom-right-radius: 999px;
   border-left-width: 0;
-  backdrop-filter: blur(8px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -923,4 +938,38 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+.eq-no-particles .eq-starfield,
+.eq-no-particles .eq-ember-dot,
+.eq-no-particles .eq-frost-dot {
+  display: none !important;
+}
+
+.eq-reduce-motion .eq-anim-enter,
+.eq-reduce-motion .eq-anim-attack-up,
+.eq-reduce-motion .eq-anim-attack-down,
+.eq-reduce-motion .eq-anim-hit,
+.eq-reduce-motion .eq-anim-zamarreo,
+.eq-reduce-motion .eq-direct-hit-ghost,
+.eq-reduce-motion .eq-impact-burst,
+.eq-reduce-motion .eq-astrolabe-spin,
+.eq-reduce-motion .eq-starfield,
+.eq-reduce-motion .eq-anim-buff,
+.eq-reduce-motion .eq-anim-cover,
+.eq-reduce-motion .eq-anim-dmg,
+.eq-reduce-motion .eq-anim-fade,
+.eq-reduce-motion .eq-clock-fade,
+.eq-reduce-motion .eq-clock-hand,
+.eq-reduce-motion .eq-equinox-radiance,
+.eq-reduce-motion .eq-astral-ring,
+.eq-reduce-motion .eq-card-sheen::after,
+.eq-reduce-motion .eq-gem-socket,
+.eq-reduce-motion .eq-turn-button,
+.eq-reduce-motion .eq-ember-dot,
+.eq-reduce-motion .eq-frost-dot,
+.eq-reduce-motion .eq-attack-flash,
+.eq-reduce-motion .eq-sprite-idle {
+  animation: none !important;
+  transition: none !important;
 }

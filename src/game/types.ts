@@ -309,11 +309,16 @@ export type ModoInteraccion =
 
 /** Preferencias visuales guardadas en localStorage. */
 export type EstiloVisual = 'astrologico' | 'clasico';
+export type BrilloEscena = 'bajo' | 'medio' | 'alto';
 
 export interface PreferenciasUsuario {
   liderFavorito: NombreLider;
   estilo: EstiloVisual;
   sonidoActivo: boolean;
+  particulasActivas?: boolean;
+  reducirAnimaciones?: boolean;
+  brilloEscena?: BrilloEscena;
+  camaraDinamica?: boolean;
 }
 
 export interface EstadisticasLocales {

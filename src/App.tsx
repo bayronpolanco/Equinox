@@ -11,9 +11,12 @@ import {
   Hammer,
   Box,
   LayoutGrid,
+  SlidersHorizontal,
+  ScrollText,
 } from 'lucide-react';
 import {
   AccionPueblo,
+  BrilloEscena,
   CARTAS,
   Carril,
   ClaveJoya,
@@ -33,6 +36,7 @@ import {
   TALISMANES,
   ataqueEfectivoDe,
   avanzarTurno,
+  bonoFaseDeLider,
   cambiarCarrilUnidad,
   cartasSobrantes,
   claveJoyaDe,
@@ -67,6 +71,7 @@ import {
   obtenerResucitadoraDisponible,
   pasarRonda,
   puedeAtacar,
+  pvMaxEfectivos,
   puedeAtacarObjetivoPorCarril,
   puedeCubrir,
   puedeUnirArqueros,
@@ -114,6 +119,10 @@ const PREFS_DEFECTO: PreferenciasUsuario = {
   liderFavorito: 'Kopos',
   estilo: 'astrologico',
   sonidoActivo: true,
+  particulasActivas: true,
+  reducirAnimaciones: false,
+  brilloEscena: 'medio',
+  camaraDinamica: true,
 };
 
 const STATS_DEFECTO: EstadisticasLocales = {
@@ -150,7 +159,10 @@ export default function App() {
   const [pestana, setPestana] = useState<PestanaBandeja>('mano');
   const [bandejaAbierta, setBandejaAbierta] = useState(false);
   const [vista3D, setVista3D] = useState(true);
+  const [arena3DMontada, setArena3DMontada] = useState(false);
   const [reglasAbiertas, setReglasAbiertas] = useState(false);
+  const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
+  const [registroAbierto, setRegistroAbierto] = useState(false);
   const [pilaAbierta, setPilaAbierta] = useState<{
     jugadorIndice: 0 | 1;
     tipo: TipoPila;
@@ -188,6 +200,23 @@ export default function App() {
   const subfasePreviaRef = useRef<EstadoPartida['subfase'] | null>(null);
   const ultimoSpotlightUidRef = useRef<number | null>(null);
   const finRegistradoRef = useRef(false);
+
+  const subfaseActual = estado?.subfase ?? null;
+  const modalPantallaCompleta =
+    subfaseActual === 'ELECCION_INICIAL' ||
+    subfaseActual === 'ELEGIR_TALISMAN' ||
+    subfaseActual === 'BATALLA_CIELO';
+
+  // Retrasa la creación del lienzo WebGL 3D hasta salir de los modales iniciales para máxima fluidez.
+  useEffect(() => {
+    if (subfaseActual === null) {
+      setArena3DMontada(false);
+      return;
+    }
+    if (subfaseActual !== 'ELECCION_INICIAL' && subfaseActual !== 'ELEGIR_TALISMAN') {
+      setArena3DMontada(true);
+    }
+  }, [subfaseActual]);
 
   // Guarda preferencias y estadísticas en localStorage.
   useEffect(() => {
@@ -803,6 +832,12 @@ export default function App() {
   };
 
   const handleClickUnidad = (jugadorIndice: 0 | 1, uid: string, esDefensa: boolean) => {
+    // Permitir inspeccionar unidades enemigas al tocarlas en modo neutro (incluso fuera de turno)
+    if (modo.tipo === 'NINGUNO' && jugadorIndice === 1) {
+      handleLongPressUnidad(1, uid, esDefensa);
+      return;
+    }
+
     if (estado.subfase !== 'JUGANDO' || estado.activo !== 0) {
       return;
     }
@@ -990,36 +1025,57 @@ export default function App() {
     }
   };
 
+  const particulasOn = prefs.particulasActivas !== false;
+  const reducirAnimOn = Boolean(prefs.reducirAnimaciones);
+  const camaraDinamicaOn = prefs.camaraDinamica !== false;
+  const brilloActual: BrilloEscena = prefs.brilloEscena ?? 'medio';
+  const claseBrilloFondo =
+    brilloActual === 'bajo'
+      ? 'brightness-[0.6]'
+      : brilloActual === 'alto'
+        ? 'brightness-[0.9]'
+        : 'brightness-[0.74]';
+
   return (
-    <div className={`relative h-dvh overflow-hidden flex flex-col ${claseTema} text-[var(--eq-text)]`}>
-      {/* Fondo astrológico pixel art luminoso y cósmico según la fase */}
+    <div
+      className={`relative h-dvh overflow-hidden flex flex-col ${claseTema} ${
+        particulasOn ? '' : 'eq-no-particles'
+      } ${reducirAnimOn ? 'eq-reduce-motion' : ''} text-[var(--eq-text)]`}
+    >
+      {/* Fondo astrológico pixel art con brillo equilibrado según ajustes */}
       {prefs.estilo === 'astrologico' && (
         <>
           <div
-            className="fixed inset-0 bg-cover bg-center eq-pixelated pointer-events-none brightness-[1.12] saturate-[1.1]"
+            className={`fixed inset-0 bg-cover bg-center eq-pixelated pointer-events-none ${claseBrilloFondo} saturate-[0.96]`}
             style={{ backgroundImage: `url('${imagenFondo}')` }}
             aria-hidden="true"
           />
           <div
             className={`fixed inset-0 pointer-events-none ${
               diaActual
-                ? 'bg-gradient-to-b from-[#452459]/48 via-[#472814]/32 to-[#331a40]/56'
-                : 'bg-gradient-to-b from-[#17286e]/48 via-[#26206b]/32 to-[#132259]/56'
+                ? 'bg-gradient-to-b from-[#2f183d]/62 via-[#301b0e]/46 to-[#24122e]/70'
+                : 'bg-gradient-to-b from-[#101c4f]/64 via-[#181546]/48 to-[#0c163d]/72'
             }`}
             aria-hidden="true"
           />
-          <div className="fixed inset-0 eq-starfield pointer-events-none" aria-hidden="true" />
+          {particulasOn && (
+            <div className="fixed inset-0 eq-starfield pointer-events-none opacity-65" aria-hidden="true" />
+          )}
         </>
       )}
 
       {/* Barra superior ornamentada compacta y reactiva a la fase */}
-      <header className="relative z-10 shrink-0 eq-ornate-header flex items-center justify-between gap-3 px-3 md:px-5 py-1.5 bg-[var(--eq-surface)] backdrop-blur-md">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="sticky top-0 z-20 shrink-0 eq-ornate-header flex items-center justify-between gap-2 px-2.5 md:px-4 py-1 bg-[#0d142b]/95">
+        <div className="flex items-center gap-1.5 min-w-0">
           <span className="eq-celestial-divider shrink-0" aria-hidden="true" />
-          <span className="font-display text-base sm:text-[17px] font-bold tracking-[0.14em] whitespace-nowrap shrink-0 text-[#fff6df] drop-shadow-[0_1px_6px_rgba(0,0,0,0.6)]">
+          <span className="font-display text-sm sm:text-[15px] font-bold tracking-[0.14em] whitespace-nowrap shrink-0 text-[#fff6df] drop-shadow-[0_1px_6px_rgba(0,0,0,0.6)]">
             EQUINOX
           </span>
           <span className="eq-celestial-divider hidden sm:inline-block shrink-0" aria-hidden="true" />
+          <span className="inline-flex sm:hidden items-center gap-1 text-[11px] font-semibold text-[var(--eq-text-muted)] whitespace-nowrap shrink-0 tabular-nums">
+            {diaActual ? <Sun className="w-3.5 h-3.5 text-[var(--eq-accent)]" /> : <Moon className="w-3.5 h-3.5 text-[var(--eq-accent)]" />}
+            R{estado.ronda + 1}/{REGLAS.rondasPorFase}
+          </span>
           <span className="hidden sm:inline-flex items-center gap-1.5 text-[12px] font-semibold whitespace-nowrap shrink-0 tabular-nums">
             {diaActual ? <Sun className="w-3.5 h-3.5 text-[var(--eq-accent)]" /> : <Moon className="w-3.5 h-3.5 text-[var(--eq-accent)]" />}
             {nombreFase(estado)}
@@ -1048,6 +1104,25 @@ export default function App() {
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Reglas</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setRegistroAbierto(true)}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11.5px] font-medium hover:bg-white/10 whitespace-nowrap shrink-0 cursor-pointer"
+            aria-label="Abrir registro de batalla"
+            title="Registro de batalla"
+          >
+            <ScrollText className="w-3.5 h-3.5 text-[var(--eq-accent)]" />
+            <span className="hidden sm:inline">Registro</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAjustesAbiertos(true)}
+            className="p-1.5 rounded-lg hover:bg-white/10 shrink-0 cursor-pointer"
+            aria-label="Ajustes gráficos y rendimiento"
+            title="Ajustes"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -1082,8 +1157,104 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mesa adaptable: permite desplazamiento vertical en pantallas pequeñas */}
-      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain w-full max-w-[1380px] mx-auto px-2 md:px-4 pt-1.5 pb-[calc(5rem+env(safe-area-inset-bottom))] flex flex-col gap-1.5">
+      {/* Mesa épica ajustada exactamente a 100dvh sin desborde vertical */}
+      <main className="relative z-10 flex-1 min-h-0 w-full max-w-[1380px] mx-auto px-1.5 md:px-3 py-1 flex flex-col gap-1 overflow-hidden">
+        {/* Estadísticas de la unidad seleccionada arriba de la barra/joyas del rival (no tapa el tablero) */}
+        {(() => {
+          const uidSel =
+            modo.tipo === 'ATACAR' || modo.tipo === 'DIVIDIR_GEMELOS'
+              ? modo.uidAtacante
+              : modo.tipo === 'CUBRIR'
+                ? modo.uidProtector
+                : null;
+          if (!uidSel) return null;
+          const sel = humano.soldados.find((s) => s.uid === uidSel);
+          if (!sel) return null;
+          const atqBase = sel.arquerosGemelos
+            ? REGLAS.ataqueArquerosGemelos
+            : CARTAS[sel.id].ataque ?? 0;
+          const bonoFase = bonoFaseDeLider(estado, humano);
+          const bonoAries =
+            humano.talismanActivo === 'Aries' && !humano.primerAtaqueAriesUsado
+              ? REGLAS.bonoAriesPrimerAtaque
+              : 0;
+          const atqSel = ataqueEfectivoDe(estado, humano, sel);
+          const pvMaxSel = pvMaxEfectivos(humano, sel);
+          const nombreSel =
+            sel.nombrePropio ??
+            (sel.arquerosGemelos
+              ? 'Arqueros gemelos'
+              : nombreCarta(sel.id, NATURALEZA_LIDER[humano.lider]));
+          const desgloseAtq: string[] = [`Base ${atqBase}`];
+          if (sel.bonusAtaque > 0) desgloseAtq.push(`+${sel.bonusAtaque} bono`);
+          if (bonoFase > 0) desgloseAtq.push(`+${bonoFase} fase`);
+          if (bonoAries > 0) desgloseAtq.push(`+${bonoAries} Aries`);
+          const pvBase = sel.pvMaxBase || CARTAS[sel.id].pv || 1;
+          const bonoLeo = humano.talismanActivo === 'Leo' ? REGLAS.bonoLeoPvSoldado : 0;
+          const bonoCob =
+            sel.id === 'guardian' && sel.cubriendoUid ? REGLAS.bonoGuardianCubriendo : 0;
+          const totalProt =
+            sel.escudo + (sel.escudoPrestado ?? 0) + sel.mantoTrascender;
+          const estadoTexto = sel.cubriendoUid
+            ? 'Cubriendo mismo carril (6 PV · no ataca)'
+            : sel.prestandoEscudoUid
+              ? 'Prestando escudo (+3) · ataca libre'
+              : sel.avanzado
+                ? 'En territorio rival (puente cruzado)'
+                : sel.turnosDormido > 0
+                  ? 'Dormido este turno'
+                  : 'Listo para actuar';
+          return (
+            <div className="eq-info-bar eq-ornate-frame w-full rounded-xl border border-[#e2c680]/65 bg-[#0c162c]/95 px-2.5 sm:px-3 py-1.5 text-[#f8f5ec] flex flex-wrap items-center justify-between gap-2 eq-anim-enter">
+              <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1 text-[11px] tabular-nums">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-display text-[13px] font-bold text-[#ffe8ad] truncate">
+                    {nombreSel}
+                  </span>
+                  <span className="text-[10.5px] font-bold text-[#93c5fd] shrink-0">
+                    ({nombreCarril(sel.carril)})
+                  </span>
+                </div>
+                <span className="rounded-md bg-[#2b150c]/85 border border-[#f59e0b]/40 px-1.5 py-0.5 font-extrabold text-[#ffcb6b]">
+                  ⚔ {atqSel}
+                  <span className="ml-1 font-medium text-[9.5px] text-[#fde68a]/85 hidden sm:inline">
+                    {desgloseAtq.join(' · ')}
+                  </span>
+                </span>
+                <span className="rounded-md bg-[#0d2a1f]/85 border border-[#4ade80]/35 px-1.5 py-0.5 font-extrabold text-[#86efac]">
+                  ♥ {sel.pv}/{pvMaxSel}
+                  <span className="ml-1 font-medium text-[9.5px] text-[#bbf7d0]/85 hidden md:inline">
+                    Base {pvBase}
+                    {bonoLeo > 0 ? ` +${bonoLeo} Leo` : ''}
+                    {bonoCob > 0 ? ` +${bonoCob} cub.` : ''}
+                  </span>
+                </span>
+                {(totalProt > 0 || sel.inmune || sel.trasciende) && (
+                  <span className="inline-flex flex-wrap items-center gap-1.5 rounded-md bg-[#0b2540]/85 border border-[#38bdf8]/40 px-1.5 py-0.5 text-[10px] font-bold">
+                    {sel.escudo > 0 && <span className="text-[#93c5fd]">Esc +{sel.escudo}</span>}
+                    {(sel.escudoPrestado ?? 0) > 0 && <span className="text-[#67e8f9]">Prest +{sel.escudoPrestado}</span>}
+                    {sel.mantoTrascender > 0 && <span className="text-[#e9d5ff]">Manto +{sel.mantoTrascender}</span>}
+                    {sel.trasciende && <span className="text-[#fde047]">★ Trasciende</span>}
+                    {sel.inmune && <span className="text-[#5eead4]">◎ Inmune</span>}
+                  </span>
+                )}
+                <span className="text-[10.5px] text-[#cbd5e1] font-medium">
+                  {estadoTexto}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModo({ tipo: 'NINGUNO' })}
+                aria-label="Cerrar estadísticas y cancelar selección"
+                title="Cerrar"
+                className="inline-flex items-center justify-center w-6 h-6 rounded-lg border border-white/25 bg-white/8 hover:bg-white/20 text-[#fff8e8] shrink-0 cursor-pointer transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          );
+        })()}
+
         {/* Barra superior (extremo rival) */}
         <PlayerInfoBar
           estado={estado}
@@ -1097,8 +1268,118 @@ export default function App() {
           }}
         />
 
+        {/* Barra de prueba: PV y ubicación exacta de cada unidad/defensa enemiga */}
+        {(() => {
+          const natRival = NATURALEZA_LIDER[rival.lider];
+          const enemigos = [
+            ...rival.soldados.map((s) => ({
+              uid: s.uid,
+              id: s.id,
+              nombre: s.nombrePropio ?? (s.arquerosGemelos ? 'Gemelos' : nombreCarta(s.id, natRival)),
+              carril: s.carril,
+              esDefensa: false,
+              avanzado: Boolean(s.avanzado),
+              pv: s.pv,
+              pvMax: pvMaxEfectivos(rival, s),
+              atq: ataqueEfectivoDe(estado, rival, s),
+              escudo: s.escudo + (s.escudoPrestado ?? 0),
+              dormido: s.turnosDormido > 0,
+            })),
+            ...rival.defensas
+              .filter((d) => d.pv > 0)
+              .map((d) => ({
+                uid: d.uid,
+                id: d.id,
+                nombre: nombreCarta(d.id, natRival),
+                carril: d.carril,
+                esDefensa: true,
+                avanzado: false,
+                pv: d.pv,
+                pvMax: pvMaxEfectivos(rival, d),
+                atq: null as number | null,
+                escudo: d.escudo,
+                dormido: false,
+              })),
+          ].sort((a, b) => a.carril - b.carril || Number(a.esDefensa) - Number(b.esDefensa));
+
+          if (enemigos.length === 0) return null;
+
+          return (
+            <div
+              aria-label="Barra de prueba: estado de enemigos"
+              className="w-full shrink-0 flex items-center gap-1 overflow-x-auto eq-scroll px-1.5 py-0.5 rounded-lg border border-[#fb7185]/45 bg-[#1a0b17]/94"
+            >
+              <span
+                className="shrink-0 px-1.5 py-0.5 rounded border border-[#fb7185]/50 bg-[#be123c]/30 text-[8px] font-extrabold uppercase tracking-wider text-[#fecdd3]"
+                title="Toca cualquier enemigo para leer su descripción y estadísticas"
+              >
+                IA Campo
+              </span>
+              {enemigos.map((en) => {
+                const pct = Math.max(0, Math.min(100, (en.pv / Math.max(1, en.pvMax)) * 100));
+                const loc = en.carril === 0 ? 'Izq' : en.carril === 1 ? 'Cen' : 'Der';
+                return (
+                  <button
+                    key={en.uid}
+                    type="button"
+                    onClick={() => handleLongPressUnidad(1, en.uid, en.esDefensa)}
+                    className="shrink-0 flex items-center gap-1.5 px-1.5 py-0.5 rounded-lg border border-[#fb7185]/45 bg-[#290f20]/90 hover:border-[#fda4af] hover:bg-[#38142b] transition-colors cursor-pointer text-left"
+                    title={`${en.nombre} · ${loc}${en.avanzado ? ' (Puente)' : en.esDefensa ? ' (Defensa)' : ''} · ${en.pv}/${en.pvMax} PV`}
+                  >
+                    <div className="w-5 h-5 rounded overflow-hidden border border-white/25 shrink-0 bg-black/40">
+                      <CardArt id={en.id} naturalezaLider={natRival} />
+                    </div>
+                    <div className="flex flex-col min-w-[68px] max-w-[104px] leading-none gap-0.5">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[9.5px] font-bold text-[#fff1f2] truncate">
+                          {en.nombre}
+                        </span>
+                        <span
+                          className={`text-[8px] font-extrabold px-1 rounded shrink-0 ${
+                            en.avanzado
+                              ? 'bg-[#f59e0b]/30 text-[#fde68a]'
+                              : en.esDefensa
+                                ? 'bg-[#38bdf8]/25 text-[#bae6fd]'
+                                : 'bg-white/12 text-[#e2e8f0]'
+                          }`}
+                        >
+                          {loc}{en.avanzado ? '·P' : en.esDefensa ? '·D' : ''}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <div className="flex-1 h-1.5 rounded-full bg-black/70 overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-200 ${
+                              pct > 50 ? 'bg-[#fb7185]' : pct > 25 ? 'bg-[#f59e0b]' : 'bg-[#ef4444]'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-[8.5px] font-extrabold tabular-nums text-[#ffe4e6] shrink-0">
+                          {en.pv}/{en.pvMax}
+                        </span>
+                        {en.atq !== null && (
+                          <span className="text-[8.5px] font-bold tabular-nums text-[#ffd166] shrink-0">
+                            ⚔{en.atq}
+                          </span>
+                        )}
+                        {en.escudo > 0 && (
+                          <span className="text-[8.5px] font-bold tabular-nums text-[#93c5fd] shrink-0">
+                            🛡{en.escudo}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })()}
+
         {/* Tablero unificado cara a cara: Vista 3D por defecto o 2D clásica */}
         {vista3D ? (
+          arena3DMontada ? (
           <Arena3D
             estado={estado}
             modo={modo}
@@ -1279,8 +1560,24 @@ export default function App() {
               setModo({ tipo: 'NINGUNO' });
               actualizarPartida((next) => pasarRonda(next, next.jugadores[0]));
             }}
+            particulasActivas={particulasOn}
+            reducirAnimaciones={reducirAnimOn}
+            brilloEscena={brilloActual}
+            barajaAbierta={bandejaAbierta}
+            camaraDinamica={camaraDinamicaOn}
+            pausado={modalPantallaCompleta}
+            onToggleCamaraDinamica={() =>
+              setPrefs((p) => ({ ...p, camaraDinamica: p.camaraDinamica === false }))
+            }
           />
+          ) : (
+            <div
+              className="relative flex-1 min-h-0 w-full rounded-2xl overflow-hidden border border-[#e2c680]/30 bg-[#0d1633]"
+              aria-hidden="true"
+            />
+          )
         ) : (
+        <div className="flex-1 min-h-0 w-full overflow-y-auto eq-scroll rounded-2xl">
         <UnifiedArena
           estado={estado}
           modo={modo}
@@ -1553,7 +1850,10 @@ export default function App() {
             setModo({ tipo: 'NINGUNO' });
             actualizarPartida((next) => pasarRonda(next, next.jugadores[0]));
           }}
+          particulasActivas={particulasOn}
+          brilloEscena={brilloActual}
         />
+        </div>
         )}
 
         {/* Submenú flotante de recuperación de joyas cuando el Martillo está activo */}
@@ -1638,42 +1938,43 @@ export default function App() {
           }}
         />
 
-        {/* Bandeja inferior desplegable (no quita espacio al tablero) */}
-        <ActionTray
-          estado={estado}
-          humano={humano}
-          abierta={bandejaAbierta}
-          pestana={pestana}
-          onToggleAbierta={() => setBandejaAbierta((v) => !v)}
-          onCerrar={() => setBandejaAbierta(false)}
-          onCambiarPestana={setPestana}
-          modo={modo}
-          carrilDespliegue={carrilDespliegue}
-          onCambiarCarrilDespliegue={setCarrilDespliegue}
-          cubrirAlDesplegar={cubrirAlDesplegar}
-          onToggleCubrirAlDesplegar={() => setCubrirAlDesplegar((v) => !v)}
-          onIniciarDespliegue={handleIniciarDespliegue}
-          onUsarEspecial={handleUsarEspecial}
-          onAjustarBonoPreDespliegue={handleAjustarBonoPreDespliegue}
-          onAplicarJoyaEnDescarte={(idCarta, prestada) => {
-            setModo({ tipo: 'NINGUNO' });
-            actualizarPartida(
-              (next) =>
-                prestada
-                  ? usarHabilidadPrestada(next, next.jugadores[0], { idCarta })
-                  : usarJoyaActiva(next, next.jugadores[0], { idCarta }),
-              { avanzar: true, sonido: 'curar' }
-            );
-          }}
-          onLongPressCarta={(id) => {
-            setInspeccionTalisman(null);
-            setInspeccionUnidad(null);
-            setInspeccionCarta(id);
-          }}
-          onIniciarArrastreMano={(indiceMano, id) => setArrastreMano({ indiceMano, id })}
-          onTerminarArrastreMano={() => setArrastreMano(null)}
-        />
       </main>
+
+      {/* Dock flotante siempre anclado al pulgar derecho (fuera del stacking context de main) */}
+      <ActionTray
+        estado={estado}
+        humano={humano}
+        abierta={bandejaAbierta}
+        pestana={pestana}
+        onToggleAbierta={() => setBandejaAbierta((v) => !v)}
+        onCerrar={() => setBandejaAbierta(false)}
+        onCambiarPestana={setPestana}
+        modo={modo}
+        carrilDespliegue={carrilDespliegue}
+        onCambiarCarrilDespliegue={setCarrilDespliegue}
+        cubrirAlDesplegar={cubrirAlDesplegar}
+        onToggleCubrirAlDesplegar={() => setCubrirAlDesplegar((v) => !v)}
+        onIniciarDespliegue={handleIniciarDespliegue}
+        onUsarEspecial={handleUsarEspecial}
+        onAjustarBonoPreDespliegue={handleAjustarBonoPreDespliegue}
+        onAplicarJoyaEnDescarte={(idCarta, prestada) => {
+          setModo({ tipo: 'NINGUNO' });
+          actualizarPartida(
+            (next) =>
+              prestada
+                ? usarHabilidadPrestada(next, next.jugadores[0], { idCarta })
+                : usarJoyaActiva(next, next.jugadores[0], { idCarta }),
+            { avanzar: true, sonido: 'curar' }
+          );
+        }}
+        onLongPressCarta={(id) => {
+          setInspeccionTalisman(null);
+          setInspeccionUnidad(null);
+          setInspeccionCarta(id);
+        }}
+        onIniciarArrastreMano={(indiceMano, id) => setArrastreMano({ indiceMano, id })}
+        onTerminarArrastreMano={() => setArrastreMano(null)}
+      />
 
       {/* Menú flotante para Mazo restante y Descarte (sin ocupar espacio en mesa) */}
       <DeckModal
@@ -1694,7 +1995,7 @@ export default function App() {
         const nombreVisible = nombreCarta(def.id, nat);
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/52 backdrop-blur-[2px] eq-anim-fade"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/68 eq-anim-fade"
             onClick={() => setInspeccionCarta(null)}
           >
             <div
@@ -1764,7 +2065,7 @@ export default function App() {
         const t = TALISMANES[inspeccionTalisman];
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/52 backdrop-blur-[2px] eq-anim-fade"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/68 eq-anim-fade"
             onClick={() => setInspeccionTalisman(null)}
           >
             <div
@@ -1799,6 +2100,159 @@ export default function App() {
                 <p><strong className="text-[#ffd87a]">Solar:</strong> {t.solarDescripcion}</p>
                 <p><strong className="text-[#9ee0ff]">Lunar:</strong> {t.lunarDescripcion}</p>
               </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Ficha flotante de unidad/defensa en campo para vista 3D (al tocar IA Campo o enemigo) */}
+      {vista3D && inspeccionUnidad && (() => {
+        const jugInsp = estado.jugadores[inspeccionUnidad.jugadorIndice];
+        const natInsp = NATURALEZA_LIDER[jugInsp.lider];
+        const esRivalInsp = inspeccionUnidad.jugadorIndice === 1;
+        const unidadInsp = inspeccionUnidad.esDefensa
+          ? jugInsp.defensas.find((d) => d.uid === inspeccionUnidad.uid)
+          : jugInsp.soldados.find((s) => s.uid === inspeccionUnidad.uid);
+        if (!unidadInsp) return null;
+        const def = CARTAS[unidadInsp.id];
+        const esSoldado = !inspeccionUnidad.esDefensa && 'bonusAtaque' in unidadInsp;
+        const soldadoInsp = esSoldado ? unidadInsp : null;
+        const nombreVisible =
+          soldadoInsp?.nombrePropio ??
+          (soldadoInsp?.arquerosGemelos
+            ? 'Arqueros gemelos'
+            : nombreCarta(unidadInsp.id, natInsp));
+        const pvMaxInsp = pvMaxEfectivos(jugInsp, unidadInsp);
+        const atqInsp = soldadoInsp ? ataqueEfectivoDe(estado, jugInsp, soldadoInsp) : null;
+        const escTotal = unidadInsp.escudo + (soldadoInsp?.escudoPrestado ?? 0);
+        const locTxt = `${nombreCarril(unidadInsp.carril)}${
+          soldadoInsp?.avanzado ? ' · Puente' : inspeccionUnidad.esDefensa ? ' · Defensa' : ''
+        }`;
+
+        const estados: string[] = [];
+        if (soldadoInsp) {
+          if (soldadoInsp.turnosDormido > 0) estados.push(`Dormido (${soldadoInsp.turnosDormido})`);
+          if (soldadoInsp.cubriendoUid) estados.push('Cubriendo aliado');
+          if (soldadoInsp.prestandoEscudoUid) estados.push('Prestando escudo (+3)');
+          if (soldadoInsp.inmune) estados.push('Inmune');
+          if (soldadoInsp.trasciende) estados.push('Trasciende');
+          if (soldadoInsp.mantoTrascender > 0) estados.push(`Manto +${soldadoInsp.mantoTrascender}`);
+        }
+
+        const baseAtq = soldadoInsp
+          ? soldadoInsp.arquerosGemelos
+            ? REGLAS.ataqueArquerosGemelos
+            : def.ataque ?? 0
+          : 0;
+        const bFase = bonoFaseDeLider(estado, jugInsp);
+        const bAries =
+          jugInsp.talismanActivo === 'Aries' && !jugInsp.primerAtaqueAriesUsado
+            ? REGLAS.bonoAriesPrimerAtaque
+            : 0;
+        const partesAtq = [`Base ${baseAtq}`];
+        if (soldadoInsp && soldadoInsp.bonusAtaque > 0) partesAtq.push(`+${soldadoInsp.bonusAtaque} bono`);
+        if (bFase > 0) partesAtq.push(`+${bFase} fase`);
+        if (bAries > 0) partesAtq.push(`+${bAries} Aries`);
+
+        const basePv = unidadInsp.pvMaxBase || def.pv || 1;
+        const bTauro = def.tipo === 'defensa' && jugInsp.talismanActivo === 'Tauro' ? REGLAS.bonoTauroPvDefensa : 0;
+        const bLeo = def.tipo === 'soldado' && jugInsp.talismanActivo === 'Leo' ? REGLAS.bonoLeoPvSoldado : 0;
+        const bCob =
+          soldadoInsp && soldadoInsp.id === 'guardian' && soldadoInsp.cubriendoUid
+            ? REGLAS.bonoGuardianCubriendo
+            : 0;
+        const partesPv = [`Base ${basePv}`];
+        if (bTauro > 0) partesPv.push(`+${bTauro} Tauro`);
+        if (bLeo > 0) partesPv.push(`+${bLeo} Leo`);
+        if (bCob > 0) partesPv.push(`+${bCob} cub.`);
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/62 eq-anim-fade"
+            onClick={() => setInspeccionUnidad(null)}
+          >
+            <div
+              role="dialog"
+              aria-label={`Descripción de ${nombreVisible}`}
+              onClick={(e) => e.stopPropagation()}
+              className={`eq-board-panel w-full max-w-[350px] rounded-2xl border-2 p-3.5 shadow-2xl eq-anim-enter ${
+                esRivalInsp
+                  ? 'border-[#fb7185] bg-[#240d1b]/98 text-[#fff1f2]'
+                  : 'border-[#38bdf8] bg-[#0b1933]/98 text-[#ebf4ff]'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-14 h-14 rounded-xl overflow-hidden border-2 border-white/30 shrink-0 bg-black/40">
+                    <CardArt id={def.id} naturalezaLider={natInsp} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={`text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                          esRivalInsp
+                            ? 'bg-[#be123c]/60 text-[#fecdd3]'
+                            : 'bg-[#0369a1]/60 text-[#bae6fd]'
+                        }`}
+                      >
+                        {esRivalInsp ? 'Enemigo' : 'Aliado'}
+                      </span>
+                      <span className="text-[10px] font-semibold text-[#fde68a]">
+                        {locTxt}
+                      </span>
+                    </div>
+                    <div className="font-display text-base font-bold leading-tight truncate mt-0.5">
+                      {nombreVisible}
+                    </div>
+                    <div className="text-[11px] opacity-80 tabular-nums">
+                      Coste {def.coste}h · {def.tipo === 'defensa' ? 'Defensa' : 'Soldado'}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspeccionUnidad(null)}
+                  aria-label="Cerrar descripción"
+                  className="p-1 rounded-md hover:bg-white/15 shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="mt-3 space-y-1.5 text-[11.5px] tabular-nums">
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-black/38 border border-[#4ade80]/35 px-2.5 py-1.5">
+                  <span className="font-extrabold text-[#86efac]">
+                    PV {unidadInsp.pv}/{pvMaxInsp}
+                  </span>
+                  <span className="text-[10px] opacity-85 truncate">{partesPv.join(' · ')}</span>
+                </div>
+                {atqInsp !== null && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-black/38 border border-[#fbbf24]/35 px-2.5 py-1.5">
+                    <span className="font-extrabold text-[#ffcb6b]">ATQ {atqInsp}</span>
+                    <span className="text-[10px] opacity-85 truncate">{partesAtq.join(' · ')}</span>
+                  </div>
+                )}
+                {escTotal > 0 && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-black/38 border border-[#38bdf8]/40 px-2.5 py-1.5">
+                    <span className="font-extrabold text-[#93c5fd]">Escudo +{escTotal}</span>
+                    <span className="text-[10px] opacity-85">
+                      {unidadInsp.escudo > 0 ? `Propio +${unidadInsp.escudo}` : ''}
+                      {unidadInsp.escudo > 0 && (soldadoInsp?.escudoPrestado ?? 0) > 0 ? ' · ' : ''}
+                      {(soldadoInsp?.escudoPrestado ?? 0) > 0 ? `Prestado +${soldadoInsp?.escudoPrestado}` : ''}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {estados.length > 0 && (
+                <div className="mt-2 text-[10.5px] font-bold text-[#fde047] leading-snug">
+                  {estados.join(' · ')}
+                </div>
+              )}
+
+              <p className="mt-2.5 pt-2 border-t border-white/15 text-[12.5px] leading-relaxed opacity-92">
+                {def.descripcion}
+              </p>
             </div>
           </div>
         );
@@ -1885,6 +2339,224 @@ export default function App() {
 
       <RulesModal abierto={reglasAbiertas} onCerrar={() => setReglasAbiertas(false)} />
 
+      {/* Modal del Registro de batalla accesible directamente desde la barra superior */}
+      {registroAbierto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/72 eq-anim-fade"
+          onClick={() => setRegistroAbierto(false)}
+        >
+          <div
+            className="eq-board-panel eq-ornate-frame w-full max-w-[440px] max-h-[75dvh] rounded-2xl bg-[var(--eq-surface-elevated)] text-[var(--eq-text)] p-4 flex flex-col gap-2.5 shadow-2xl eq-anim-enter"
+            role="dialog"
+            aria-label="Registro de batalla"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--eq-border)]/60 shrink-0">
+              <div className="flex items-center gap-2">
+                <ScrollText className="w-4 h-4 text-[var(--eq-accent)]" />
+                <h2 className="font-display text-base font-bold">Registro de batalla</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRegistroAbierto(false)}
+                aria-label="Cerrar registro"
+                className="p-1 rounded-md hover:bg-white/15 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto eq-scroll pr-1 flex-1">
+              {estado.registro.length === 0 ? (
+                <p className="text-[12.5px] text-[var(--eq-text-muted)] py-6 text-center">
+                  Aún no hay movimientos registrados.
+                </p>
+              ) : (
+                <ol className="space-y-1.5 text-[12px] text-[var(--eq-text-muted)]">
+                  {estado.registro.map((linea, idx) => (
+                    <li
+                      key={`${idx}-${linea}`}
+                      className={`border-b border-[var(--eq-border)]/35 pb-1.5 last:border-b-0 ${
+                        idx === 0 ? 'text-[var(--eq-text)] font-semibold' : ''
+                      }`}
+                    >
+                      {linea}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal compacto de Ajustes gráficos, partículas y rendimiento */}
+      {ajustesAbiertos && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/72 eq-anim-fade"
+          onClick={() => setAjustesAbiertos(false)}
+        >
+          <div
+            className="eq-board-panel eq-ornate-frame w-full max-w-[360px] rounded-2xl bg-[var(--eq-surface-elevated)] text-[var(--eq-text)] p-4 shadow-2xl eq-anim-enter"
+            role="dialog"
+            aria-label="Ajustes de pantalla y rendimiento"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--eq-border)]/60">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-[var(--eq-accent)]" />
+                <h2 className="font-display text-base font-bold">Ajustes</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAjustesAbiertos(false)}
+                aria-label="Cerrar ajustes"
+                className="p-1 rounded-md hover:bg-white/15 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 space-y-3">
+              {/* Toggle partículas */}
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[12.5px] font-semibold">Partículas y efectos</div>
+                  <div className="text-[10.5px] text-[var(--eq-text-muted)]">
+                    Desactivar mejora el rendimiento 3D y 2D
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={particulasOn}
+                  onClick={() =>
+                    setPrefs((p) => ({ ...p, particulasActivas: p.particulasActivas === false }))
+                  }
+                  className={`relative w-11 h-6 rounded-full border transition-colors shrink-0 cursor-pointer ${
+                    particulasOn
+                      ? 'bg-[var(--eq-accent)] border-[var(--eq-accent)]'
+                      : 'bg-black/40 border-white/25'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 w-4.5 h-4.5 rounded-full bg-white shadow transition-transform ${
+                      particulasOn ? 'translate-x-5.5 left-0' : 'translate-x-0.5 left-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Toggle animaciones reducidas */}
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[12.5px] font-semibold">Animaciones reducidas</div>
+                  <div className="text-[10.5px] text-[var(--eq-text-muted)]">
+                    Detiene movimientos decorativos en reposo
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={reducirAnimOn}
+                  onClick={() =>
+                    setPrefs((p) => ({ ...p, reducirAnimaciones: !p.reducirAnimaciones }))
+                  }
+                  className={`relative w-11 h-6 rounded-full border transition-colors shrink-0 cursor-pointer ${
+                    reducirAnimOn
+                      ? 'bg-[var(--eq-accent)] border-[var(--eq-accent)]'
+                      : 'bg-black/40 border-white/25'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 w-4.5 h-4.5 rounded-full bg-white shadow transition-transform ${
+                      reducirAnimOn ? 'translate-x-5.5 left-0' : 'translate-x-0.5 left-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Toggle cámara dinámica */}
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[12.5px] font-semibold">Cámara dinámica 3D</div>
+                  <div className="text-[10.5px] text-[var(--eq-text-muted)]">
+                    Se acerca a donde interactúan los personajes
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={camaraDinamicaOn}
+                  onClick={() =>
+                    setPrefs((p) => ({ ...p, camaraDinamica: p.camaraDinamica === false }))
+                  }
+                  className={`relative w-11 h-6 rounded-full border transition-colors shrink-0 cursor-pointer ${
+                    camaraDinamicaOn
+                      ? 'bg-[var(--eq-accent)] border-[var(--eq-accent)]'
+                      : 'bg-black/40 border-white/25'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 w-4.5 h-4.5 rounded-full bg-white shadow transition-transform ${
+                      camaraDinamicaOn ? 'translate-x-5.5 left-0' : 'translate-x-0.5 left-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Selector de brillo */}
+              <div className="space-y-1.5 pt-1">
+                <div className="text-[12.5px] font-semibold">Brillo de escena</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'bajo', label: 'Suave' },
+                      { id: 'medio', label: 'Medio' },
+                      { id: 'alto', label: 'Alto' },
+                    ] as { id: BrilloEscena; label: string }[]
+                  ).map((op) => (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => setPrefs((p) => ({ ...p, brilloEscena: op.id }))}
+                      className={`py-1.5 rounded-lg text-[11.5px] font-semibold border transition-colors cursor-pointer ${
+                        brilloActual === op.id
+                          ? 'bg-[var(--eq-accent)] text-[var(--eq-accent-ink)] border-[var(--eq-accent)]'
+                          : 'bg-[var(--eq-surface-soft)] text-[var(--eq-text)] border-[var(--eq-border)] hover:bg-white/10'
+                      }`}
+                    >
+                      {op.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Toggle sonido */}
+              <div className="flex items-center justify-between gap-3 pt-1 border-t border-[var(--eq-border)]/45">
+                <div className="text-[12.5px] font-semibold">Sonido y música</div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs.sonidoActivo}
+                  onClick={() => setPrefs((p) => ({ ...p, sonidoActivo: !p.sonidoActivo }))}
+                  className={`relative w-11 h-6 rounded-full border transition-colors shrink-0 cursor-pointer ${
+                    prefs.sonidoActivo
+                      ? 'bg-[var(--eq-accent)] border-[var(--eq-accent)]'
+                      : 'bg-black/40 border-white/25'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 w-4.5 h-4.5 rounded-full bg-white shadow transition-transform ${
+                      prefs.sonidoActivo ? 'translate-x-5.5 left-0' : 'translate-x-0.5 left-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal de Trueque Astral (cambiar 1 carta de mano por 1 del mazo) */}
       {intercambioModal && (() => {
         const nat = NATURALEZA_LIDER[humano.lider];
@@ -1894,7 +2566,7 @@ export default function App() {
         const unicasMazo = [...new Set(humano.mazo)];
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px] eq-anim-fade"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/72 eq-anim-fade"
             onClick={() => setIntercambioModal(null)}
           >
             <div
@@ -2028,7 +2700,7 @@ export default function App() {
           aria-live="polite"
         >
           <div
-            className={`px-7 py-4 rounded-2xl border-2 backdrop-blur-md text-center shadow-2xl ${
+            className={`px-7 py-4 rounded-2xl border-2 text-center shadow-2xl ${
               bannerFase.esSolar
                 ? 'border-[#ffcf70] bg-[#2e1808]/90 text-[#fff3d1] shadow-[0_0_40px_rgba(255,152,38,0.55)]'
                 : 'border-[#9ed0ff] bg-[#09152e]/90 text-[#ebf4ff] shadow-[0_0_40px_rgba(110,180,255,0.55)]'
